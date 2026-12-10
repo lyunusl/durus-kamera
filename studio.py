@@ -9,7 +9,7 @@ durus-kamera.augerun, hazır sahnedir (Studio sahne dosyalarını şifreli yazd�
 Studio'nun arayüzsüz dışa aktarmasıyla yazılır: kurulum/sablon.py):
 
     Duruş Kamera Kodu ───┬────────────────────┬────────────────────┐
-    Sürü Video ─(görüntü, zaman)─► Sürü Algılama ─(tespitler)─► Sürü Sayım ─► olaylar, klipler, ölçümler
+    Duruş Video ─(görüntü, zaman)─► Duruş Algılama ─(tespitler)─► Duruş Durum ─► parçalar, ölçümler, kareler
               └──────────────(görüntü, zaman, bitti)─────────────────────┘            (panelin kuyruğuna)
 
 Sahne her kamera için aynıdır; hangi kamerayı işleyeceğini ortam değişkenlerinden öğrenir (durus_motor.blok:
@@ -97,7 +97,10 @@ def surum() -> str | None:
 
 
 def _dosyalar(klasor: Path) -> list[Path]:
-    return sorted(p for p in klasor.rglob("*") if p.is_file() and "__pycache__" not in p.parts)
+    """Klasördeki dosyalar; derleme önbelleği ve pip'in --target ile yazdığı başlatıcılar (deps/bin: içlerinde kuran
+    bilgisayarın Python yolu yazar) hariç."""
+    return sorted(p for p in klasor.rglob("*")
+                  if p.is_file() and "__pycache__" not in p.parts and p.relative_to(klasor).parts[:1] != ("bin",))
 
 
 def _klasor_dosyalari(klasor: Path) -> dict[Path, Path]:
@@ -198,7 +201,7 @@ def motoru_yerlestir(hedef: Path) -> Path:
 
 
 def bloklari_kur() -> Path:
-    """Sürü bloklarını Studio'nun özel blok klasörüne yazar (yalnızca değiştiyse) ve motoru yanına yerleştirir.
+    """Duruş bloklarını Studio'nun özel blok klasörüne yazar (yalnızca değiştiyse) ve motoru yanına yerleştirir.
     Dosyalar Studio'nun node.custom.create ile ürettiklerinin aynısıdır (studio_blok.dosya_metni). Dönüş: motor klasörü."""
     bloklar = marketplace() / "custom_blocks"
     bloklar.mkdir(parents=True, exist_ok=True)
@@ -387,7 +390,7 @@ class Kosu:
                 f"ayrıntı: {yollar.gizle(self.gunluk)}")
 
     def bitir(self, bekle_sn: float = 3.0) -> None:
-        """Önce akışı bitirir (açık olaylar kapanış kaydı bırakır), sonra süreci kapatır."""
+        """Önce akışı bitirir (açık parça kapanış kaydı bırakır), sonra süreci kapatır."""
         try:
             self.dur.touch()
         except OSError:
@@ -542,7 +545,7 @@ def _deneme_kosusu(sinir_sn: float) -> tuple["Kosu", str | None]:
         try:
             model = json.loads(sonuc_yolu.read_text(encoding="utf-8"))
         except (OSError, ValueError):
-            model = {"ok": False, "hata": "motor sonuç bırakmadı (Sürü blokları Studio'da çalışmadı)"}
+            model = {"ok": False, "hata": "motor sonuç bırakmadı (Duruş blokları Studio'da çalışmadı)"}
         if not model.get("ok"):
             hata = str(model.get("hata") or "bilinmiyor")
             sorun = ("Lisans kodunu kurulum sihirbazından girin." if hata.startswith("lisans") else f"Model açılamadı ({hata}).")

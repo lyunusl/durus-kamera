@@ -4,23 +4,27 @@ from pathlib import Path
 from PyInstaller.utils.hooks import collect_submodules
 
 root = Path(SPECPATH).parent
-# Hazır sahne: Studio sahneleri şifreli kaydettiği için bir kez Studio'da kurulup kaydedilir (kurulum/sablon.py).
-# Depoda tutulmaz (.gitignore: *.pmod); exe'ye girer ve panel onu arayüzsüz çalıştırır.
-sahne = root / "kurulum" / "sahne" / "durus-kamera.pmod"
-if not sahne.is_file():
-    raise SystemExit(f"Hazır sahne yok: {sahne}. kurulum/sablon.py ile üretip Studio'da Farklı Kaydet ile kaydedin.")
-MODEL = "yangin-duman-512.onnx"
+kip = os.environ.get("DURUS_MODEL_PAKETI", "").strip().lower()
+# Hazır sahne: Studio sahneleri şifreli kaydettiği için bir kez açık Studio'da kurulup Studio'nun arayüzsüz dışa
+# aktarmasıyla yazılır (kurulum/sablon.py). Depoda tutulmaz (.gitignore: *.augerun); exe'ye girer ve panel onu arayüzsüz
+# çalıştırır. Yalnızca "onizleme" derlemesi sahnesiz olabilir: o exe paneli açar ama analiz başlatamaz.
+sahne = root / "kurulum" / "sahne" / "durus-kamera.augerun"
+if not sahne.is_file() and kip != "onizleme":
+    raise SystemExit(f"Hazır sahne yok: {sahne}. Açık Studio ile kurulum/sablon.py çalıştırın.")
+MODEL = "durus-kisi.onnx"
 data = [
-    (str(sahne), "kurulum/sahne"),
     (str(root / "web"), "web"),
     (str(root / "motor" / "durus_motor"), "motor/durus_motor"),
     (str(root / "motor" / "deps"), "motor/deps"),
     (str(root / "LICENSE"), "."),
     (str(root / "ATIFLAR.md"), "."),
 ]
+if sahne.is_file():
+    data.append((str(sahne), "kurulum/sahne"))
+else:
+    print(f"UYARI: hazır sahne yok ({sahne}); önizleme exe'si analiz başlatamaz.")
 if (root / "ornekler").is_dir():  # örnek videolar ve ayarları (yoksa program örneksiz açılır)
     data.append((str(root / "ornekler"), "ornekler"))
-kip = os.environ.get("DURUS_MODEL_PAKETI", "").strip().lower()
 if kip == "community":
     # Korumalı paket: model yalnızca AugeLab Studio'nun içinde, etkin lisansla açılır. Düz model de şifreli model de exe'ye girmez.
     paket = Path(os.environ.get("DURUS_COMMUNITY_MODEL_KLASORU") or root / "kurulum" / "community-modeller")
@@ -52,8 +56,10 @@ elif kip == "":
     if not duz.is_file():
         raise SystemExit(f"Model dosyası yok: {duz}")
     data.append((str(duz), "motor/modeller"))
+elif kip == "onizleme":
+    pass  # önizleme: model de paket de yok; kurulan program yayım kipinde açılır ve analiz paket gelene kadar reddedilir
 else:
-    raise SystemExit(f"Bilinmeyen DURUS_MODEL_PAKETI: {kip} (community ya da boş)")
+    raise SystemExit(f"Bilinmeyen DURUS_MODEL_PAKETI: {kip} (community, onizleme ya da boş)")
 
 a = Analysis(
     [str(root / "uygulama.py")],
@@ -66,8 +72,10 @@ a = Analysis(
 )
 # Kaynak ağacındaki derleme önbelleği (__pycache__) pakete girmez: içinde derleyen bilgisayarın dosya yolları kalır.
 a.datas = [(ad, yol, tur) for ad, yol, tur in a.datas if "__pycache__" not in ad.replace("\\", "/").split("/")]
-if kip == "community":
-    # ONNX Runtime'ın örnek grafikleri Community kurulumunda kullanılmaz.
+# pip --target'ın yazdığı başlatıcılar (motor/deps/bin) gerekmez ve içlerinde derleyen bilgisayarın Python yolu vardır.
+a.datas = [(ad, yol, tur) for ad, yol, tur in a.datas if not ad.replace("\\", "/").startswith("motor/deps/bin/")]
+if kip in ("community", "onizleme"):
+    # ONNX Runtime'ın örnek grafikleri kurulan programda kullanılmaz.
     a.datas = [(ad, yol, tur) for ad, yol, tur in a.datas if not ad.lower().endswith(".onnx")]
 # Visual C++ çalışma kitaplıkları Windows'un kendi klasöründen alınır. PyInstaller bunları PATH'te ilk bulduğu yerden
 # toplar; PATH'teki başka bir programın eski msvcp140.dll dosyası pakete girerse onnxruntime modeli yüklerken
@@ -92,7 +100,7 @@ for _ad, _yol, _tur in a.binaries:
 pyz = PYZ(a.pure)
 exe = EXE(
     pyz, a.scripts, a.binaries, a.datas, [],
-    name="DurusKamera-community" if kip == "community" else "DurusKamera",
+    name=f"DurusKamera-{kip}" if kip == "community" else "DurusKamera",
     console=True,
     upx=False,
     icon=str(root / "kurulum" / "durus-kamera.ico"),  # kurulum/simge.py çizer

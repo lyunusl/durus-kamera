@@ -2,6 +2,7 @@
 rem Tek dosyalik DurusKamera exe'sini derler (hedef bilgisayarda Python ya da kurulum gerekmez).
 rem   kurulum\derle.cmd            Community paketi: dist\community\DurusKamera-community.exe
 rem   kurulum\derle.cmd duz        duz modelle (gelistirme): dist\DurusKamera.exe
+rem   kurulum\derle.cmd onizleme   modelsiz ve paketsiz (analiz paket gelene kadar kapali): dist\onizleme\DurusKamera.exe
 rem Inno Setup 6 kuruluysa ayrica kurulum dosyasi: dist\kurulum\DurusKamera-Kurulum-0.1.0.exe
 setlocal
 cd /d "%~dp0.."
@@ -23,19 +24,24 @@ if /i "%KIP%"=="community" if not exist kurulum\community-modeller\community-pak
 )
 
 rem Gelistirme sinamalari yalnizca egitim\ klasoru olan kopyada calisir (GitHub'daki kopyada yoktur).
-for %%S in (dene_kurulum dene_motor_yerlesimi dene_arayuzsuz dene_model_lisansi dene_kurallar) do (
+for %%S in (dene_birim dene_kurulum dene_motor_yerlesimi dene_arayuzsuz dene_model_lisansi dene_cikis dene_is_akisi) do (
   if exist egitim\%%S.py (
     .venv\Scripts\python egitim\%%S.py >nul 2>&1 || (echo %%S basarisiz & goto :hata)
   )
 )
-if not exist kurulum\sahne\durus-kamera.pmod (
-  echo Hazir sahne yok: kurulum\sahne\durus-kamera.pmod
-  echo README'deki adimlarla bir kez uretin: kurulum\sablon.py, sonra Studio'da Farkli Kaydet.
+if /i not "%KIP%"=="onizleme" if not exist kurulum\sahne\durus-kamera.augerun (
+  echo Hazir sahne yok: kurulum\sahne\durus-kamera.augerun
+  echo Acik AugeLab Studio ile bir kez uretin: .venv\Scripts\python kurulum\sablon.py
   goto :hata
 )
 .venv\Scripts\python kurulum\simge.py >nul || goto :hata
 
-if /i "%KIP%"=="duz" (
+if /i "%KIP%"=="onizleme" (
+  set DURUS_MODEL_PAKETI=onizleme
+  .venv\Scripts\python -m PyInstaller kurulum\DurusKamera.spec --noconfirm --clean --distpath dist\onizleme --workpath build\onizleme || goto :hata
+  echo.
+  echo Hazir: %cd%\dist\onizleme\DurusKamera.exe
+) else if /i "%KIP%"=="duz" (
   set DURUS_MODEL_PAKETI=
   .venv\Scripts\python -m PyInstaller kurulum\DurusKamera.spec --noconfirm --clean --distpath dist --workpath build\duz || goto :hata
   echo.

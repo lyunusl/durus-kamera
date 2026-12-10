@@ -4,15 +4,15 @@
 ;   ISCC.exe kurulum\DurusKamera.iss          yalnızca kurulum dosyası: dist\kurulum\DurusKamera-Kurulum-<sürüm>.exe
 ;
 ; Adım adım kurar ve AugeLab Studio'yu da kurar; Studio penceresi hiç açılmaz:
-;   1. Duruş Kamera   kullanıcı başına (yönetici izni gerekmez) %LOCALAPPDATA%\Programs\DurusKamera altına
-;   2. Algılama modeli korumalı model dosyasını (yaklaşık 210 MB) Google Drive'dan indirir, SHA-256 ile doğrular ve
-;                      %LOCALAPPDATA%\DurusKamera\modeller altına koyar (yalnızca community kipinde; dosya yerindeyse atlanır)
-;   3. AugeLab Studio  yoksa resmî kurucuyu indirir (SHA-256 doğrulanır), Visual C++ çalışma kitaplığı eksikse Microsoft'tan
-;                      indirip imzasını doğrulayarak kurar, Studio'yu sessizce kurar (olmazsa resmî kurulum penceresi)
+;   1. Duruş Kamera    kullanıcı başına (yönetici izni gerekmez) %LOCALAPPDATA%\Programs\DurusKamera altına
+;   2. Visual C++      Studio için çalışma kitaplığı eksikse Microsoft'tan indirir, imzasını doğrular ve kurar
+;   3. AugeLab Studio  yoksa resmî kurucuyu indirir (SHA-256 doğrulanır) ve sessizce kurar (olmazsa resmî kurulum penceresi)
 ;   4. AugeLab hesabı  hesap sayfasını tarayıcıda açar (lisans kodu hesapta görünür)
 ;   5. Lisans kodu     kodu Studio'nun kendi komutuyla arayüzsüz kaydeder (python -m studio verify); kod saklanmaz
-; Adım 2-5 atlanabilir: program açılınca panel modeli kendisi indirir, kurulum sihirbazı Studio adımlarını gösterir.
-; Kaldırınca program silinir; kullanıcı verisi (%LOCALAPPDATA%\DurusKamera: kameralar, olaylar, klipler, indirilen model)
+;   6. Kişi modeli     korumalı model paketini Google Drive'dan indirir, SHA-256 ile doğrular ve
+;                      %LOCALAPPDATA%\DurusKamera\modeller altına koyar (yalnızca community kipinde; dosya yerindeyse atlanır)
+; Adım 2-6 atlanabilir: program açılınca panel modeli kendisi indirir, kurulum sihirbazı Studio adımlarını gösterir.
+; Kaldırınca program silinir; kullanıcı verisi (%LOCALAPPDATA%\DurusKamera: makineler, duruşlar, kareler, indirilen model)
 ; yerinde kalır.
 
 #define Ad "Duruş Kamera"
@@ -22,6 +22,8 @@
 #endif
 #if Kip == "duz"
   #define Kaynak "..\dist\DurusKamera.exe"
+#elif Kip == "onizleme"
+  #define Kaynak "..\dist\onizleme\DurusKamera.exe"
 #else
   #define Kaynak "..\dist\" + Kip + "\DurusKamera-" + Kip + ".exe"
 #endif
@@ -48,7 +50,7 @@
 #endif
 
 [Setup]
-AppId={{765C268D-4954-4FD6-BBD4-85DC7A42810D}
+AppId={{7CA7493E-F7D4-48C4-8B54-6FEFEF514DC8}
 AppName={#Ad}
 AppVersion={#Surum}
 AppVerName={#Ad} {#Surum}
@@ -103,6 +105,7 @@ tr.FinishedLabel=Kurulum tamamlandı. {#Ad} açıldığında kameralarınızı e
 
 [Code]
 var
+  VcSayfa: TOutputMsgWizardPage;
   ModelSayfa: TOutputMsgWizardPage;
   ModelIndirmeSayfa: TDownloadWizardPage;
   StudioSayfa: TOutputMsgWizardPage;
@@ -250,25 +253,37 @@ begin
       '{#Ad} ilk açılışta modeli kendisi indirir (internet bağlantısı gerekir).', mbInformation, MB_OK);
 end;
 
+function VcKur(): Boolean;
+var
+  Vc: String;
+  Kod: Integer;
+begin
+  Result := VcKurulu();
+  if Result then exit;
+  if not Indir('{#VcUrl}', 'vc_redist.x64.exe', '') then exit;
+  Vc := ExpandConstant('{tmp}\vc_redist.x64.exe');
+  if not MicrosoftImzali(Vc) then begin
+    MsgBox('Visual C++ kurulum dosyasının Microsoft imzası doğrulanamadı; çalıştırılmadı.', mbError, MB_OK);
+    exit;
+  end;
+  VcSayfa.MsgLabel.Caption := 'Visual C++ çalışma kitaplığı kuruluyor. Windows izin sorarsa Evet deyin.';
+  if not ShellExec('', Vc, '/install /passive /norestart', '', SW_SHOW, ewWaitUntilTerminated, Kod) or
+     not ((Kod = 0) or (Kod = 1638) or (Kod = 3010)) or not VcKurulu() then begin
+    MsgBox('Visual C++ çalışma kitaplığı kurulamadı (kod ' + IntToStr(Kod) + ').', mbError, MB_OK);
+    exit;
+  end;
+  Result := True;
+end;
+
 function StudioKur(): Boolean;
 var
-  Kurucu, Vc: String;
+  Kurucu: String;
   Kod: Integer;
 begin
   Result := False;
   if not VcKurulu() then begin
-    if not Indir('{#VcUrl}', 'vc_redist.x64.exe', '') then exit;
-    Vc := ExpandConstant('{tmp}\vc_redist.x64.exe');
-    if not MicrosoftImzali(Vc) then begin
-      MsgBox('Visual C++ kurulum dosyasının Microsoft imzası doğrulanamadı; çalıştırılmadı.', mbError, MB_OK);
-      exit;
-    end;
-    StudioSayfa.MsgLabel.Caption := 'Visual C++ çalışma kitaplığı kuruluyor. Windows izin sorarsa Evet deyin.';
-    if not ShellExec('', Vc, '/install /passive /norestart', '', SW_SHOW, ewWaitUntilTerminated, Kod) or
-       not ((Kod = 0) or (Kod = 1638) or (Kod = 3010)) or not VcKurulu() then begin
-      MsgBox('Visual C++ çalışma kitaplığı kurulamadı (kod ' + IntToStr(Kod) + ').', mbError, MB_OK);
-      exit;
-    end;
+    MsgBox('AugeLab Studio için Visual C++ çalışma kitaplığı gerekir; önceki adımda kurulamadı.', mbError, MB_OK);
+    exit;
   end;
   if not Indir('{#StudioUrl}', 'AugeLab-Studio-Kurulum.exe', '{#StudioSha256}') then exit;
   Kurucu := ExpandConstant('{tmp}\AugeLab-Studio-Kurulum.exe');
@@ -373,13 +388,12 @@ end;
 procedure InitializeWizard();
 begin
   IndirmeSayfa := CreateDownloadPage('AugeLab Studio', 'Gerekli dosyalar indiriliyor.', nil);
-  ModelIndirmeSayfa := CreateDownloadPage('Algılama modeli', 'Algılama modeli (yaklaşık 210 MB) indiriliyor ve doğrulanıyor.', nil);
-  ModelSayfa := CreateOutputMsgPage(wpInstalling, 'Algılama modeli',
-    'Duruş Kamera alev ve dumanı bir yapay zekâ modeliyle algılar.',
-    'Algılama modeli (yaklaşık 210 MB) kurulum dosyasına konmadı. Sonraki''ye basınca Google Drive''dan indirilir, ' +
-    'SHA-256 özetiyle doğrulanır ve bu kullanıcının veri klasörüne konur. İnternet hızına göre birkaç dakika sürebilir.'#13#10#13#10 +
-    'İndirme olmazsa kurulum yine tamamlanır; {#Ad} ilk açılışta modeli kendisi indirir.');
-  StudioSayfa := CreateOutputMsgPage(ModelSayfa.ID, 'AugeLab Studio',
+  ModelIndirmeSayfa := CreateDownloadPage('Kişi modeli', 'Kişi algılama modeli indiriliyor ve doğrulanıyor.', nil);
+  VcSayfa := CreateOutputMsgPage(wpInstalling, 'Visual C++',
+    'AugeLab Studio, Microsoft Visual C++ çalışma kitaplığına ihtiyaç duyar.',
+    'Bu bilgisayarda eksik. Sonraki''ye basınca Microsoft''un resmî kurulum dosyası indirilir, imzası doğrulanır ve ' +
+    'kurulur. Windows izin sorabilir.');
+  StudioSayfa := CreateOutputMsgPage(VcSayfa.ID, 'AugeLab Studio',
     'Duruş Kamera görüntüleri bu bilgisayardaki AugeLab Studio ile analiz eder.', '');
   HesapSayfa := CreateOutputMsgPage(StudioSayfa.ID, 'AugeLab hesabı',
     'Studio''yu etkinleştiren lisans kodu AugeLab hesabınızda görünür.',
@@ -391,6 +405,11 @@ begin
     'Kodu yapıştırın. Kod yalnızca AugeLab Studio''ya verilir; Duruş Kamera onu saklamaz.');
   LisansSayfa.Add('Lisans kodu (boş bırakırsanız sonra paneldeki sihirbazdan girersiniz):', False);
   Dugme(LisansSayfa, 'Lisans kodumu al ↗', LisansSayfa.Edits[0].Top + LisansSayfa.Edits[0].Height + ScaleY(14), @KodAl);
+  ModelSayfa := CreateOutputMsgPage(LisansSayfa.ID, 'Kişi modeli',
+    'Duruş Kamera operatör bölgesindeki kişileri bir yapay zekâ modeliyle algılar.',
+    'Model kurulum dosyasına konmadı. Sonraki''ye basınca Google Drive''dan indirilir, SHA-256 özetiyle doğrulanır ve ' +
+    'bu kullanıcının veri klasörüne konur.'#13#10#13#10 +
+    'İndirme olmazsa kurulum yine tamamlanır; {#Ad} ilk açılışta modeli kendisi indirir.');
 end;
 
 procedure CurPageChanged(CurPageID: Integer);
@@ -424,9 +443,11 @@ end;
 
 function ShouldSkipPage(PageID: Integer): Boolean;
 begin
-  { Model yerindeyse (ya da community kipi değilse) model adımı atlanır. Studio kurulamadıysa hesap ve lisans adımları
-    programdaki sihirbaza kalır. }
-  if PageID = ModelSayfa.ID then
+  { Visual C++ kuruluysa (ya da Studio zaten kuruluysa) o adım, model yerindeyse (ya da community kipi değilse) model
+    adımı atlanır. Studio kurulamadıysa hesap ve lisans adımları programdaki sihirbaza kalır. }
+  if PageID = VcSayfa.ID then
+    Result := VcKurulu() or (StudioYeri() <> '')
+  else if PageID = ModelSayfa.ID then
     Result := (not {#ModelGerekli}) or ModelYerinde()
   else
     Result := ((PageID = HesapSayfa.ID) or (PageID = LisansSayfa.ID)) and (StudioYeri() = '');
@@ -445,7 +466,10 @@ begin
   SonrakiMesgul := True;
   try
   Result := True;
-  if CurPageID = ModelSayfa.ID then begin
+  if CurPageID = VcSayfa.ID then begin
+    if not VcKur() then
+      Result := MsgBox('Visual C++ kurulmadan devam edilsin mi? AugeLab Studio kurulamayabilir.', mbConfirmation, MB_YESNO) = IDYES;
+  end else if CurPageID = ModelSayfa.ID then begin
     { Model indirilemese de kurulum sürer (ModelIndir bilgi verir). }
     if not ModelYerinde() then
       ModelIndir();

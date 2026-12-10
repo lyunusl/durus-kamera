@@ -66,3 +66,4 @@ kurulum/community-modeller/*
 # Sınama çıktıları
 egitim/cikti/
 test-sonuclari/
+kurulum/*.ico

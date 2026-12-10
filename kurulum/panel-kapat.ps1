@@ -1,4 +1,4 @@
-# Kurulumdan once bu klasordeki acik Yangin Kamera panelini kapatir: once panelin kendi Kapat istegiyle (Studio kosulari da
+# Kurulumdan once bu klasordeki acik Durus Kamera panelini kapatir: once panelin kendi Kapat istegiyle (Studio kosulari da
 # duzgunce durur), kapanmazsa yalnizca bu exe'nin sureclerini sonlandirarak. Kapat istegi yalnizca bu sureclerin
 # dinledigi portlara gider. Cikis kodu: 0 kapali, 1 hala acik.
 param([Parameter(Mandatory = $true)][string]$Uygulama)
