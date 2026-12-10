@@ -33,7 +33,7 @@ def denetle(ad, kosul):
 
 kaynak = Path(tempfile.mkdtemp(prefix="yangin_yerlesim_kaynak_"))
 hedef = Path(tempfile.mkdtemp(prefix="yangin_yerlesim_hedef_")) / "durus_engine"
-for ad, dosyalar in {"durus_motor": {"__init__.py": b"", "blok.py": b"x = 1\n", "alt/kural.py": b"y = 2\n"},
+for ad, dosyalar in {"durus_motor": {"__init__.py": b"", "blok.py": b"x = 1\n", "alt/izle.py": b"y = 2\n"},
                      "modeller": {"buyuk.onnx": os.urandom(1_300_000), "kucuk.onnx": os.urandom(4000)},
                      "deps": {"onnxruntime/capi/kitaplik.pyd": os.urandom(50_000), "onnxruntime/__init__.py": b"# ort\n"}}.items():
     for goreli, icerik in dosyalar.items():
@@ -93,10 +93,10 @@ buyuk_yol.write_bytes(buyuk)
 os.utime(buyuk_yol, ns=(onceki_tarih.st_atime_ns, onceki_tarih.st_mtime_ns))
 denetle("büyük modelin yalnız ortası değişince aynı boyut ve tarihte bile kopyalanır",
         yerlestir() == ["buyuk.onnx"] and (hedef / "modeller/buyuk.onnx").read_bytes() == buyuk and surum()[0] != onceki_surumu)
-(kaynak / "durus_motor/alt/kural.py").unlink()
+(kaynak / "durus_motor/alt/izle.py").unlink()
 (kaynak / "durus_motor/yeni.py").write_bytes(b"z = 3\n")
 k = yerlestir()
-denetle("kaynaktan silinen dosya hedeften de silinir, yeni dosya eklenir", k == ["yeni.py"] and not (hedef / "durus_motor/alt/kural.py").exists())
+denetle("kaynaktan silinen dosya hedeften de silinir, yeni dosya eklenir", k == ["yeni.py"] and not (hedef / "durus_motor/alt/izle.py").exists())
 (hedef / "durus_motor/__pycache__").mkdir()
 (hedef / "durus_motor/__pycache__/blok.cpython-312.pyc").write_bytes(b"pyc")
 denetle("Studio'nun yazdığı __pycache__ dosyalarına dokunulmaz", yerlestir() == [] and (hedef / "durus_motor/__pycache__/blok.cpython-312.pyc").exists())
@@ -131,15 +131,15 @@ k = yerlestir()
 denetle("modeller yollar.MODELLER'den alınır",
         k == ["community-paket.json", "goruntu-00.dll"] and sorted(p.name for p in (hedef / "modeller").iterdir()) == ["community-paket.json", "goruntu-00.dll"])
 s2 = (hedef / "modeller.surum").read_text(encoding="ascii")
-(etkin / "yangin-duman-512.onnx.isgm.1234.indiriliyor").write_bytes(os.urandom(5000))  # süren indirme
-(etkin / "yangin-duman-512.onnx.isgm.yeni").write_bytes(os.urandom(5000))  # kurulum dosyasının yarım indirmesi
+(etkin / "durus-kisi.onnx.isgm.1234.indiriliyor").write_bytes(os.urandom(5000))  # süren indirme
+(etkin / "durus-kisi.onnx.isgm.yeni").write_bytes(os.urandom(5000))  # kurulum dosyasının yarım indirmesi
 denetle("yarım indirmeler (.indiriliyor, .yeni) motora girmez, imza değişmez",
         yerlestir() == [] and (hedef / "modeller.surum").read_text(encoding="ascii") == s2)
-(etkin / "yangin-duman-512.onnx.isgm.1234.indiriliyor").replace(etkin / "yangin-duman-512.onnx.isgm")
+(etkin / "durus-kisi.onnx.isgm.1234.indiriliyor").replace(etkin / "durus-kisi.onnx.isgm")
 s3 = surum()[0]
 denetle("indirilen model gelince imza değişir ve model kopyalanır",
-        yerlestir() == ["yangin-duman-512.onnx.isgm"] and (hedef / "modeller.surum").read_text(encoding="ascii") != s2
-        and surum()[0] != s3 and (hedef / "modeller/yangin-duman-512.onnx.isgm").is_file())
+        yerlestir() == ["durus-kisi.onnx.isgm"] and (hedef / "modeller.surum").read_text(encoding="ascii") != s2
+        and surum()[0] != s3 and (hedef / "modeller/durus-kisi.onnx.isgm").is_file())
 
 print("Exe (benzetim): paket dosyaları programla gelen kopyadan, veri klasöründen yalnızca doğrulanmış model")
 import hashlib  # noqa: E402

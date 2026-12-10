@@ -446,6 +446,8 @@ def baslat(kod: str, kosu: str, adres: str = "", canli: bool = False, adim: int 
     gunluk = KOSU_KLASORU / f"{kod}.log"
     ortam = {k: v for k, v in os.environ.items() if not k.startswith(("DURUS_", "PYTHON", "_MEI", "TCL_", "TK_"))}
     ortam.update(DURUS_KAMERA=f"{kod}#{kosu}", DURUS_DUR=str(dur), PYTHONIOENCODING="utf-8")
+    if yollar.DONDURULMUS:  # kurulan program: analiz yalnızca lisanslı model paketiyle (katalog.surum_kipi)
+        ortam["DURUS_SURUM_KIPI"] = "1"
     if adres:
         ortam["DURUS_KAMERA_ADRES"] = adres  # şifre içerebilir: yalnızca sürecin ortamında, dosyaya yazılmaz
         # OpenCV / FFmpeg akış adresini yazmasın (yazarsa panel maskeler)

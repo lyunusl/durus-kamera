@@ -1,72 +1,51 @@
 """AugeLab Studio'daki motorun bıraktığı kayıtları (veri/kuyruk/*.json) veritabanına alır.
 
 Kayıt türleri:
-  olay    bir olay başladı ya da sürüyor (bitti = false) ya da kapandı (bitti = true); aynı `kimlik` ile gelir
-  olcum   bir zaman diliminin sayıları (ısı haritası, alev ve duman görülen süreler)
-  nabiz   sahne çalışıyor (yalnızca son kayıt anını yeniler)
-  hata    Studio'daki tespit çalışmıyor
+  parca   durum parçası: açılışta "bit" boş, kapanışta dolu; aynı `kimlik` ile gelir
+  olcum   30 sn'lik özet (durum süreleri, lamba ve hareket düzeyleri, o anki parça)
+  cevrim  deneysel çevrim sayacının bir çevrimi
+  nabiz   sahne çalışıyor (son kayıt anını ve o anki durumu yeniler)
+  hata    Studio'daki analiz çalışmıyor (lisans, model)
   bitti   akış bitti
-Klipler motor tarafından ham (mp4v) yazılır; burada tarayıcıda oynayan H.264'e çevrilir.
 """
 from __future__ import annotations
 
 import json
-import subprocess
 import threading
 import time
 
 import depo
 import yollar
 
-_GIZLI = {"creationflags": subprocess.CREATE_NO_WINDOW} if hasattr(subprocess, "CREATE_NO_WINDOW") else {}
 KLASOR = yollar.VERI / "kuyruk"
 # Koşuya göre ayrı tutulur: aynı kamerada önceki koşudan geç gelen bir kayıt, güncel koşunun kaydının üstüne yazılmaz.
 BITENLER: dict[str, dict[str, float]] = {}  # kamera → {koşu numarası: akışının bittiği an}
 SON_KAYIT: dict[str, float] = {}            # kamera → son kayıt alınan an
-HATALAR: dict[str, dict[str, str]] = {}     # kamera → {koşu numarası: neden}: Studio'daki tespit çalışmıyor
+HATALAR: dict[str, dict[str, str]] = {}     # kamera → {koşu numarası: neden}: Studio'daki analiz çalışmıyor
+CANLI: dict[str, dict] = {}                 # kamera → son ölçüm (lamba ve hareket düzeyleri; kalibrasyon ekranı için)
 _KILIT = threading.Lock()
 
 
-def _klibi_cevir(goreli: str | None) -> str | None:
-    """cikti/ altındaki ham klibi H.264'e çevirir; yeni göreli yolu döndürür."""
-    if not goreli:
-        return None
-    ham = yollar.CIKTI / goreli
-    if not goreli.endswith(".ham.mp4"):
-        return goreli if ham.exists() else None
-    hedef = ham.with_name(ham.name[:-len(".ham.mp4")] + ".mp4")
-    if not ham.exists():
-        return None
-    try:
-        subprocess.run([yollar.ffmpeg(), "-y", "-loglevel", "error", "-i", str(ham), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "24",
-                        "-movflags", "+faststart", str(hedef)], check=True, stdin=subprocess.DEVNULL, timeout=120, **_GIZLI)
-    except Exception:
-        return None
-    ham.unlink(missing_ok=True)
-    return str(hedef.relative_to(yollar.CIKTI)).replace("\\", "/")
-
-
-def _olay(k: dict, ornek: bool) -> int | None:
-    """Olayı ekler ya da günceller. Yeni eklenen olayın numarasını döndürür. Klip, olay sürerken de gelebilir (klip
-    dolduğunda); geldiği anda dönüştürülür."""
-    klip = _klibi_cevir(k.get("klip"))
-    var = depo.sor("SELECT id FROM olay WHERE kimlik = ?", k["kimlik"])
+def _parca(k: dict, ornek: bool) -> dict | None:
+    """Parçayı ekler ya da kapatır. Yeni açılan parçayı (durum değişimi) döndürür."""
+    var = depo.sor("SELECT id FROM parca WHERE kimlik = ?", k["kimlik"])
     if var:
-        depo.yaz("UPDATE olay SET sure_sn = ?, olasilik = ?, puan = ?, x = ?, y = ?, aciklama = ?, klip = COALESCE(?, klip), "
-                 "kare = COALESCE(?, kare), suruyor = ? WHERE id = ?",
-                 k["sure_sn"], k["olasilik"], k["puan"], k["x"], k["y"], k["aciklama"], klip, k.get("kare"), 0 if k.get("bitti") else 1, var[0]["id"])
+        depo.yaz("UPDATE parca SET bit = ?, sure_sn = ?, neden = COALESCE(?, neden), ipucu = COALESCE(?, ipucu), kare = COALESCE(?, kare) "
+                 "WHERE id = ?", k.get("bit"), float(k.get("sure") or 0), k.get("neden"), k.get("ipucu"), k.get("kare"), var[0]["id"])
         return None
-    return depo.ekle("olay", {
-        "kimlik": k["kimlik"], "zaman": k["zaman"], "kamera": k["kamera"], "kamera_ad": k.get("kamera_ad") or k["kamera"], "kural": k["kural"],
-        "kural_ad": k["kural_ad"], "kategori": k["kategori"], "duzey": k["duzey"], "bolge": k.get("bolge"), "onem": k["onem"],
-        "olasilik": k["olasilik"], "puan": k["puan"], "ciddi": k["ciddi"], "sure_sn": k["sure_sn"], "x": k["x"], "y": k["y"], "klip": klip,
-        "kare": k.get("kare"), "aciklama": k["aciklama"], "ornek": int(ornek), "suruyor": 0 if k.get("bitti") else 1,
-    })
+    kayit = {"kimlik": k["kimlik"], "kamera": k["kamera"], "kamera_ad": k.get("kamera_ad") or k["kamera"], "durum": k["durum"],
+             "neden": k.get("neden"), "ipucu": k.get("ipucu"), "bas": k["bas"], "bit": k.get("bit"), "sure_sn": float(k.get("sure") or 0),
+             "kare": k.get("kare"), "ornek": int(ornek), "kosu": k.get("kosu")}
+    # aynı kamerada hâlâ açık görünen eski parça (sahne kapanış kaydı bırakamadıysa) bu parçanın başında kapanır
+    depo.yaz("UPDATE parca SET bit = ?, sure_sn = MAX(0, (julianday(?) - julianday(bas)) * 86400) WHERE kamera = ? AND bit IS NULL AND bas <= ?",
+             kayit["bas"], kayit["bas"], kayit["kamera"], kayit["bas"])
+    kayit["id"] = depo.ekle("parca", kayit)
+    return kayit if kayit["bit"] is None else None
 
 
-def al() -> list[int]:
-    """Kuyruktaki kayıtları sırayla içeri alır. Dönüş: yeni başlayan olayların numaraları (çıkışlara iletilmek üzere)."""
-    yeni: list[int] = []
+def al() -> list[dict]:
+    """Kuyruktaki kayıtları sırayla içeri alır. Dönüş: yeni açılan parçalar (durum değişimleri; çıkışlara iletilir)."""
+    yeni: list[dict] = []
     if not KLASOR.is_dir():
         return yeni
     ornekler = set(yollar.ORNEK_ADLARI)
@@ -79,20 +58,30 @@ def al() -> list[int]:
             try:
                 kamera = k.get("kamera", "")
                 SON_KAYIT[kamera] = time.time()
-                if k.get("tur") == "olay":
-                    kimlik = _olay(k, kamera in ornekler)
-                    if kimlik is not None:
-                        yeni.append(kimlik)
-                elif k.get("tur") == "olcum":
+                tur = k.get("tur")
+                if tur == "parca":
+                    p = _parca(k, kamera in ornekler)
+                    if p is not None:
+                        yeni.append(p)
+                elif tur == "olcum":
                     depo.ekle("olcum", {
-                        "kamera": kamera, "kamera_ad": k.get("kamera_ad") or kamera, "bas": k["bas"], "sure_sn": k["sure_sn"], "analiz": k["analiz"],
-                        "alev_sn": k["alev_sn"], "duman_sn": k["duman_sn"], "izgara": k["izgara"], "son_kare": k.get("son_kare"),
-                        "ornek": int(kamera in ornekler),
-                    })
-                elif k.get("tur") == "bitti":
+                        "kamera": kamera, "zaman": k["zaman"], "durum": k.get("durum"), "sureler": k.get("sureler") or {},
+                        "cevrim": int(k.get("cevrim") or 0), "ayrinti": {"lambalar": k.get("lambalar") or [], "hareket": k.get("hareket") or []},
+                        "son_kare": k.get("son_kare"), "ornek": int(kamera in ornekler)})
+                    CANLI[kamera] = {"an": time.time(), "lambalar": k.get("lambalar") or [], "hareket": k.get("hareket") or []}
+                elif tur == "cevrim":
+                    depo.ekle("cevrim", {"kamera": kamera, "zaman": k["zaman"], "sure_sn": float(k.get("sure") or 0), "ornek": int(kamera in ornekler)})
+                elif tur == "nabiz":
+                    CANLI.setdefault(kamera, {})["nabiz"] = time.time()
+                elif tur == "bitti":
                     BITENLER.setdefault(kamera, {})[str(k.get("kosu") or "")] = time.time()
-                elif k.get("tur") == "hata":
+                elif tur == "hata":
                     HATALAR.setdefault(kamera, {})[str(k.get("kosu") or "")] = str(k.get("metin") or "bilinmiyor")
+            except (KeyError, TypeError, ValueError):
+                import sys
+                import traceback
+
+                traceback.print_exc(file=sys.__stderr__)
             finally:
                 dosya.unlink(missing_ok=True)
     return yeni
@@ -133,10 +122,9 @@ def bosalsin(kod: str, en_cok: float | None = None, sakin: float = 1.5) -> bool:
     """Bu kameranın kuyruktaki bütün kayıtları içeri alınana kadar bekler. Sahne durdurulduktan sonra çağrılır.
 
     Boş sayılması için kuyrukta bu kameraya ait dosya (yazımı süren .tmp dahil) `sakin` saniye boyunca hiç bulunmamalı ve
-    içeri alma kilidi boşta olmalıdır: içeri alma, klip dönüştürme dahil, kilit altında yapılır. `en_cok` saniye (verilmezse
-    BOSALMA_SN) dolarsa False döner; çağıran bu durumda temizlik yapmamalıdır (işlenmemiş kayıtlar ve dönüştürülmemiş klipler
-    olabilir). Süre monotonik saatle ölçülür ve kilit, kalan süre kadar beklenerek edinilir: uzun süren bir klip dönüştürme
-    kilidi tutarken de işlev süresini aşmaz."""
+    içeri alma kilidi boşta olmalıdır: içeri alma kilit altında yapılır. `en_cok` saniye (verilmezse
+    BOSALMA_SN) dolarsa False döner; çağıran bu durumda temizlik yapmamalıdır (işlenmemiş kayıtlar
+    olabilir). Süre monotonik saatle ölçülür ve kilit, kalan süre kadar beklenerek edinilir."""
     son = time.monotonic() + (BOSALMA_SN if en_cok is None else en_cok)
     bos_basi = None
     while True:
@@ -158,7 +146,7 @@ def bosalsin(kod: str, en_cok: float | None = None, sakin: float = 1.5) -> bool:
 
 
 def surekli(dur: threading.Event, yeni_olay=None) -> None:
-    """Arka plan döngüsü: kuyruğu saniyede bir boşaltır; `yeni_olay(numaralar)` çıkışları tetikler."""
+    """Arka plan döngüsü: kuyruğu saniyede bir boşaltır; `yeni_olay(parçalar)` çıkışları tetikler."""
     while not dur.is_set():
         try:
             yeni = al()

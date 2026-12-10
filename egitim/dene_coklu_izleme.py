@@ -14,7 +14,7 @@ AugeLab Studio çalıştırılmaz: studio.sahne_kur / yeni_kosu / kamera_adresi 
   - kapanış bütün izlemeleri ve tek seferlik işi birlikte durdurur, listeyi silmez; kapanışta yeni izleme ya da istek
     kaydedilmez; kapanış bayrağı izleme kilidi tutulurken kurulmaz (kilit sırası)
   - kuyruk: "ana_giris" kamerasının kayıtları "giris" kamerasının kuyruğunu dolu göstermez
-  - /api/durum izlemeleri ve son kritik olayları (birden çok kamera) listeler
+  - /api/durum birden çok makinenin şu anki durumunu ayrı ayrı verir
 """
 import json
 import os
@@ -274,14 +274,15 @@ kuyruk.al()
 denetle("son kayıt, bitiş ve hata kamera başına tutulur", kuyruk.kosu_hatasi("c1", "k1") == "model açılamadı" and kuyruk.kosu_hatasi("c2", "k2") is None
         and kuyruk.kosu_bitti("c2", "k2") and not kuyruk.kosu_bitti("c1", "k1") and {"c1", "c2"} <= set(kuyruk.SON_KAYIT))
 
-print("Birden çok kameradan kritik olay")
-for kod_, ad_ in (("c1", "Kamera c1"), ("c2", "Kamera c2")):
-    depo.ekle("olay", {"kimlik": f"k-{kod_}", "zaman": "2026-11-17T10:00:00", "kamera": kod_, "kamera_ad": ad_, "kural": "alev",
-                       "kural_ad": "Alev", "kategori": "alev", "duzey": "kritik", "onem": 5, "olasilik": 4, "puan": 20, "ciddi": 1,
-                       "sure_sn": 2, "x": 0.5, "y": 0.5, "aciklama": "", "ornek": 0, "suruyor": 1})
-d = get("/api/durum")
-denetle("durumda iki kameranın kritik olayı da var, en yenisi önce", [o["kamera"] for o in d["kritikler"][:2]] == ["c2", "c1"]
-        and d["son_kritik"] == d["kritikler"][0]["id"], d.get("kritikler"))
+print("Kontrol Odası: birden çok makinenin durumu")
+for n, (kod_, durum_) in enumerate((("c1", "ARIZA"), ("c2", "CALISIYOR")), 10):
+    (kuyruk.KLASOR / f"{n:020d}_{kod_}_{n:05d}.json").write_text(json.dumps({
+        "tur": "parca", "kamera": kod_, "kosu": "k", "kimlik": f"p-{kod_}", "durum": durum_, "neden": "", "ipucu": "",
+        "bas": time.strftime("%Y-%m-%dT%H:%M:%S"), "bit": None, "sure": 0}), encoding="utf-8")
+kuyruk.al()
+k = {m["kod"]: m for m in get("/api/durum")["kameralar"]}
+denetle("iki makinenin şu anki durumu ayrı ayrı görünür", k.get("c1", {}).get("durum") == "ARIZA" and k.get("c2", {}).get("durum") == "CALISIYOR"
+        and k["c1"]["acik"] and k["c1"]["canli"], k)
 
 uygulama.EN_COK_CANLI = 8
 uygulama.kameralari_olustur([{"kod": "s1", "ad": "Kamera s1", "kamera": {"tur": "rtsp", "adres": "rtsp://10.0.0.11/a"}}])

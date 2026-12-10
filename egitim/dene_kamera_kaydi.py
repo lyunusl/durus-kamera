@@ -42,7 +42,7 @@ def hata(islev) -> str:
 
 
 def kamera(kod, ad="Kamera", **ek):
-    return {"kod": kod, "ad": ad, "kamera": {"tur": "rtsp", "marka": "hikvision", "ip": "192.0.2.10", "kanal": 1, **ek}, "bolgeler": []}
+    return {"kod": kod, "ad": ad, "kamera": {"tur": "rtsp", "marka": "hikvision", "ip": "192.0.2.10", "kanal": 1, **ek}, "lambalar": [], "hareket": []}
 
 
 def dosyalar(on=""):
@@ -124,7 +124,7 @@ denetle("ortak koda çarpan isteklerin öteki dosyaları da kalmaz",
         sum(1 for i, m in c if not m and i % 2) == 1 and all(f"z{i}-k1" not in kalan for i, m in c if m) and "ortak" in dosyalar("ortak"))
 
 print("Kanal ayarları")
-taban = {"kod": "nvr", "ad": "NVR", "kurallar": [{"kod": "alev"}], "kamera": {"tur": "rtsp", "marka": "dahua", "ip": "192.0.2.30", "kanal": 7, "akis": "alt"}}
+taban = {"kod": "nvr", "ad": "NVR", "durus": {"cevrim": True}, "kamera": {"tur": "rtsp", "marka": "dahua", "ip": "192.0.2.30", "kanal": 7, "akis": "alt"}}
 a = uygulama.kanal_ayarlari(taban, [1, 2, 3])
 denetle("markaya göre RTSP: kanal başına ayrı kod, ad ve kanal numarası", [(x["kod"], x["ad"], x["kamera"]["kanal"]) for x in a] == [("nvr-k1", "NVR · Kanal 1", 1), ("nvr-k2", "NVR · Kanal 2", 2), ("nvr-k3", "NVR · Kanal 3", 3)])
 denetle("yinelenen ya da geçersiz kanal listesi reddedilir", all(hata(lambda k=k: uygulama.kanal_ayarlari(taban, k)) for k in ([1, 1], [0, 1], [], ["x"], None)))

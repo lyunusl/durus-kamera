@@ -27,9 +27,11 @@ import certifi
 
 import yollar
 
-EXE = "AugeLab AI Studio.exe"
-# Studio 4 masaüstü uygulamasının adı; eski kurulumlarda EXE. Hangisi varsa o kullanılır. Tarayıcı başlatıcısı da kapatılır.
-EXE_ADLARI = ("augelab-studio-desktop.exe", EXE, "AugeLab AI Studio (Browser).exe")
+EXE = "augelab-studio-desktop.exe"         # Studio 4 masaüstü uygulaması
+EXE_ESKI = "AugeLab AI Studio.exe"         # eski kurulumlar
+EXE_TARAYICI = "AugeLab AI Studio (Browser).exe"
+# Hangisi varsa o kullanılır (EXE önce). Kapatırken tarayıcı başlatıcısı da kapatılır. DurusKamera.iss ile aynı olmalı.
+EXE_ADLARI = (EXE, EXE_ESKI, EXE_TARAYICI)
 KURULUM_URL = "https://studio-desktop-application.s3.eu-central-1.amazonaws.com/AugeLab%20Ai%20Studio.exe"
 KURULUM_SHA256 = "f48d77d485987ed2fa94c56f2d027ee4d4e3dd1e776a742b034ddd20aa859b48"
 VC_URL = "https://aka.ms/vs/17/release/vc_redist.x64.exe"
@@ -391,10 +393,12 @@ def _studio_penceresini_kapat() -> None:
 # Korumalı model paketinin büyük dosyası programla gelmez: kurulum dosyası kurulum sırasında Google Drive'dan indirir.
 # İndirme olmadıysa panel ilk açılışta indirir (yollar.MODELLER içine). Drive dosya yerine bir uyarı sayfası
 # verebilir (kota, kaldırılmış dosya): her indirme boyut ve SHA-256 ile doğrulanır. DurusKamera.iss ile aynı olmalı.
-MODEL_ADI = "yangin-duman-512.onnx.isgm"
-MODEL_BOYUT = 209_948_213
-MODEL_SHA256 = "e255740b5e76f453ab3fd48fbbb8d0d05cd5671f69a7f110568c65770745e2b0"
-MODEL_DRIVE_KIMLIGI = "16zSP5DZjS6Y15EK-BHCCZWY5cHEYfih3"
+# TODO: paket ayrı hazırlanıp Drive'a yüklenince MODEL_BOYUT, MODEL_SHA256 ve MODEL_DRIVE_KIMLIGI yazılacak (şimdilik yer
+# tutucu: indirme "paket henüz yayımlanmadı" der).
+MODEL_ADI = "durus-kisi.onnx.isgm"
+MODEL_BOYUT = 0                 # TODO
+MODEL_SHA256 = "TODO"           # TODO: 64 haneli SHA-256
+MODEL_DRIVE_KIMLIGI = "TODO"    # TODO: Google Drive dosya kimliği
 MODEL_URL = f"https://drive.usercontent.google.com/download?id={MODEL_DRIVE_KIMLIGI}&export=download&confirm=t"
 MODEL_ISARETI = "community-paket.json"  # korumalı paketin işareti (durus_motor.community_model.ISARET)
 
@@ -408,6 +412,11 @@ GECICI_UZANTI = ".indiriliyor"  # panelin yarım indirmesi: <ad>.<pid>.indiriliy
 
 def model_yolu() -> Path:
     return yollar.MODELLER / MODEL_ADI
+
+
+def model_yayimlandi() -> bool:
+    """Model paketinin indirme bilgileri yazılmış mı (yer tutucu değil mi)."""
+    return bool(re.fullmatch(r"[0-9a-f]{64}", MODEL_SHA256)) and MODEL_BOYUT > 0 and MODEL_DRIVE_KIMLIGI != "TODO"
 
 
 def model_gerekli() -> bool:
@@ -490,6 +499,9 @@ def model_indir(dur: threading.Event | None = None) -> bool:
     """Algılama modelini bu indirmeye özgü geçici dosyaya (<ad>.<pid>.indiriliyor) indirir, boyutunu ve SHA-256 özetini
     doğrular, sonra yerine koyar ve doğrulanmış sayar. Yarım ya da doğrulanmamış dosya hiçbir zaman asıl adla kalmaz.
     Durdurulursa False; hata: SystemExit."""
+    if not model_yayimlandi():
+        MODEL_DURUM.update(asama="hata", hata="Model paketi henüz yayımlanmadı.")
+        raise SystemExit("Duruş Kamera'nın model paketi henüz yayımlanmadı; indirme adresi yok. Yeni sürümü bekleyin.")
     hedef = model_yolu()
     gecici = _gecici_yol()
     bozuk = ("İndirilen dosya algılama modeli değil ya da eksik (boyut veya SHA-256 tutmuyor). Google Drive dosya yerine "

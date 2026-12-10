@@ -1,4 +1,4 @@
-"""Veritabanı (SQLite, tek dosya: veri/yangin.db): olaylar, görevler, ölçüm parçaları.
+"""Veritabanı (SQLite, tek dosya: veri/durus.db): durum parçaları, ölçümler, çevrimler, kalite girişleri.
 
 Bütün zamanlar yerel saatle ISO biçiminde ("2026-11-11T09:30:00") tutulur.
 """
@@ -14,56 +14,47 @@ import yollar
 _KILIT = threading.RLock()
 
 SEMA = """
-CREATE TABLE IF NOT EXISTS olay (
+CREATE TABLE IF NOT EXISTS parca (            -- makinenin bir durumda kaldığı süre (motorun "segment"i)
   id INTEGER PRIMARY KEY AUTOINCREMENT,
-  kimlik TEXT,                    -- motorun verdiği kimlik (olay başlarken ve kapanırken aynı)
-  suruyor INTEGER NOT NULL DEFAULT 0,  -- olay şu an sürüyor mu
-  zaman TEXT NOT NULL,            -- alevin ya da dumanın ilk görüldüğü an
-  kamera TEXT NOT NULL,           -- kamera kodu
-  kamera_ad TEXT NOT NULL,
-  kural TEXT NOT NULL,            -- kural kodu
-  kural_ad TEXT NOT NULL,
-  kategori TEXT NOT NULL,
-  duzey TEXT NOT NULL,            -- kritik | yuksek
-  bolge TEXT,                     -- bölge adı (varsa)
-  onem INTEGER NOT NULL,          -- 1-5
-  olasilik INTEGER NOT NULL,      -- 1-5
-  puan INTEGER NOT NULL,          -- onem × olasilik
-  ciddi INTEGER NOT NULL,         -- düzeyi kritik olan olay
-  sure_sn REAL NOT NULL,
-  x REAL, y REAL,                 -- görüntüdeki konum (0-1)
-  klip TEXT, kare TEXT,           -- cikti/ altındaki göreli yollar
-  aciklama TEXT,
-  ornek INTEGER NOT NULL DEFAULT 0,
-  durum TEXT NOT NULL DEFAULT 'acik',   -- acik | ustlenildi | cozuldu | yanlis
-  ustlenen TEXT, notlar TEXT, durum_zamani TEXT
-);
-CREATE INDEX IF NOT EXISTS olay_zaman ON olay(zaman);
-CREATE INDEX IF NOT EXISTS olay_kamera ON olay(kamera, zaman);
-CREATE INDEX IF NOT EXISTS olay_kimlik ON olay(kimlik);
-
-CREATE TABLE IF NOT EXISTS olcum (            -- izlenen her zaman dilimi (yaklaşık 30 sn)
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  kimlik TEXT NOT NULL UNIQUE,    -- motorun verdiği kimlik (parça açılırken ve kapanırken aynı)
   kamera TEXT NOT NULL, kamera_ad TEXT NOT NULL,
-  bas TEXT NOT NULL, sure_sn REAL NOT NULL,
-  analiz INTEGER NOT NULL,        -- analiz edilen kare sayısı
-  alev_sn REAL NOT NULL,          -- alev görülen süre
-  duman_sn REAL NOT NULL,         -- duman görülen süre
-  izgara TEXT NOT NULL,           -- JSON: {"gen": 32, "yuk": 18, "alev": [...], "duman": [...]}
+  durum TEXT NOT NULL,            -- CALISIYOR | BEKLIYOR | ARIZA | DURUYOR | KAPALI | BILINMIYOR
+  neden TEXT,                     -- motorun ipucu kodu (kirmizi_isik, operator_yok, hareket_yok, ...)
+  ipucu TEXT,                     -- ipucunun metni
+  bas TEXT NOT NULL,
+  bit TEXT,                       -- parça sürüyorsa NULL
+  sure_sn REAL NOT NULL DEFAULT 0,
+  kare TEXT,                      -- cikti/ altındaki başlangıç karesi (kişiler gizlenmiş)
+  etiket TEXT,                    -- kullanıcının seçtiği duruş nedeni (genel ayardaki listeden)
+  etiket_notu TEXT, etiket_zamani TEXT,
+  ornek INTEGER NOT NULL DEFAULT 0,
+  kosu TEXT
+);
+CREATE INDEX IF NOT EXISTS parca_kamera ON parca(kamera, bas);
+CREATE INDEX IF NOT EXISTS parca_bas ON parca(bas);
+
+CREATE TABLE IF NOT EXISTS olcum (            -- 30 sn'de bir: durum süreleri, lamba ve hareket düzeyleri
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  kamera TEXT NOT NULL, zaman TEXT NOT NULL,
+  durum TEXT, sureler TEXT NOT NULL, cevrim INTEGER NOT NULL DEFAULT 0,
+  ayrinti TEXT,                   -- JSON: lambalar, hareket bölgeleri
   son_kare TEXT,
   ornek INTEGER NOT NULL DEFAULT 0
 );
-CREATE INDEX IF NOT EXISTS olcum_kamera ON olcum(kamera, bas);
+CREATE INDEX IF NOT EXISTS olcum_kamera ON olcum(kamera, zaman);
 
-CREATE TABLE IF NOT EXISTS gorev (
+CREATE TABLE IF NOT EXISTS cevrim (           -- deneysel çevrim sayacının her çevrimi
   id INTEGER PRIMARY KEY AUTOINCREMENT,
-  baslik TEXT NOT NULL, aciklama TEXT,
-  sorumlu TEXT, son_tarih TEXT,
-  durum TEXT NOT NULL DEFAULT 'acik',   -- acik | suruyor | kapandi
-  kamera TEXT, kural TEXT, bolge TEXT,
-  olusturma TEXT NOT NULL, kapanma TEXT
+  kamera TEXT NOT NULL, zaman TEXT NOT NULL, sure_sn REAL NOT NULL,
+  ornek INTEGER NOT NULL DEFAULT 0
 );
-CREATE TABLE IF NOT EXISTS gorev_olay (gorev INTEGER NOT NULL, olay INTEGER NOT NULL, PRIMARY KEY (gorev, olay));
+CREATE INDEX IF NOT EXISTS cevrim_kamera ON cevrim(kamera, zaman);
+
+CREATE TABLE IF NOT EXISTS kalite (           -- elle girilen üretim ve hatalı adet (OEE kalite oranı)
+  kamera TEXT NOT NULL, tarih TEXT NOT NULL, vardiya TEXT NOT NULL DEFAULT '',
+  toplam INTEGER, hatali INTEGER NOT NULL DEFAULT 0, notlar TEXT, zaman TEXT,
+  PRIMARY KEY (kamera, tarih, vardiya)
+);
 """
 
 
@@ -120,19 +111,21 @@ def ekle(tablo: str, kayit: dict) -> int:
 def kamera_sil(kod: str, yalniz_ornek: bool = False) -> None:
     ek = " AND ornek = 1" if yalniz_ornek else ""
     with _KILIT:
-        vt().execute(f"DELETE FROM gorev_olay WHERE olay IN (SELECT id FROM olay WHERE kamera = ?{ek})", (kod,))
-        vt().execute(f"DELETE FROM olay WHERE kamera = ?{ek}", (kod,))
-        vt().execute(f"DELETE FROM olcum WHERE kamera = ?{ek}", (kod,))
+        for tablo in ("parca", "olcum", "cevrim"):
+            vt().execute(f"DELETE FROM {tablo} WHERE kamera = ?{ek}", (kod,))
+        if not yalniz_ornek:
+            vt().execute("DELETE FROM kalite WHERE kamera = ?", (kod,))
         vt().commit()
 
 
 # ---------------------------------------------------------------- genel ayarlar
 
 VARSAYILAN_GENEL = {
-    "tesis": "Tesis",
-    "vardiyalar": [{"ad": "Gündüz", "bas": "08:00", "bit": "16:00"}, {"ad": "Akşam", "bas": "16:00", "bit": "00:00"},
-                   {"ad": "Gece", "bas": "00:00", "bit": "08:00"}],
-    "baglantilar": [],   # [{"ad": "...", "tur": "webhook", "adres": "https://...", "en_az_puan": 9}]
+    "tesis": "Atölye",
+    # Vardiya planı (motor/durus_motor/vardiya.py): boşsa her an planlı sayılır
+    "vardiya_plani": {"gunler": {}},
+    "nedenler": ["Malzeme bekleme", "Ayar/setup", "Arıza", "Mola", "Operatör yok", "Planlı bakım", "Diğer"],
+    "baglantilar": [],   # [{"ad": "...", "tur": "webhook", "adres": "https://...", "durum_degisimi": true, "ozet_dk": 0}]
 }
 
 
@@ -147,15 +140,3 @@ def genel() -> dict:
 def genel_yaz(g: dict) -> None:
     yollar.VERI.mkdir(parents=True, exist_ok=True)
     yollar.GENEL_AYAR.write_text(json.dumps({**genel(), **g}, ensure_ascii=False, indent=1), encoding="utf-8")
-
-
-def vardiya(zaman: str, vardiyalar: list[dict] | None = None) -> str:
-    """Verilen anın düştüğü vardiyanın adı."""
-    vardiyalar = vardiyalar or genel()["vardiyalar"]
-    dk = int(zaman[11:13]) * 60 + int(zaman[14:16])
-    for v in vardiyalar:
-        a = int(v["bas"][:2]) * 60 + int(v["bas"][3:5])
-        b = int(v["bit"][:2]) * 60 + int(v["bit"][3:5])
-        if (a <= dk < b) if a < b else (dk >= a or dk < b):
-            return v["ad"]
-    return "–"

@@ -1,340 +1,342 @@
-"""Veritabanından ekranlar için özetler: Kontrol Odası, Uyarılar, Görsel Analitik, Raporlar, Excel."""
+"""Veritabanından ekranlar için özetler: Kontrol Odası, Duruşlar, Raporlar (zaman çizelgesi, kullanılabilirlik, Pareto,
+OEE) ve Excel.
+
+Hesaplar (hepsi vardiya planındaki planlı süre içinde; molalar planlı süreye girmez):
+  planlı süre        vardiyalar − molalar (plan boşsa bütün süre)
+  izlenen süre       planlı sürenin durum bilgisi olan kısmı (kamera izlenmediyse ya da görüntü yoksa girmez)
+  kullanılabilirlik  ÇALIŞIYOR süresi / izlenen süre                                   (ölçülen)
+  performans         ideal çevrim süresi × çevrim sayısı / ÇALIŞIYOR süresi          (çevrim sayısı ölçülen ama deneysel,
+                                                                                       ideal çevrim süresi girilen)
+  kalite             (toplam − hatalı) / toplam; toplam girilmediyse çevrim sayısı      (girilen)
+  OEE                kullanılabilirlik × performans × kalite (üçü de varsa)
+Duruş: ÇALIŞIYOR dışındaki bir durumda (BİLİNMİYOR ve vardiya dışı KAPALI hariç) en az `durus_en_az_sn` geçen parça.
+"""
 from __future__ import annotations
 
 import datetime as dt
 import json
+import time
 from collections import defaultdict
 from pathlib import Path
 
 import depo
 import kurallar
 import yollar
+from durus_motor import vardiya
+
+DURUS_DISI = ("CALISIYOR", "BILINMIYOR")
+ETIKETSIZ = "Etiketsiz"
 
 
-def aralik(q: dict) -> tuple[str, str]:
-    """İstekten zaman aralığı: bas/bit (YYYY-AA-GG) ya da son `gun` gün."""
-    simdi = dt.datetime.now()
+def _z(s: str) -> dt.datetime:
+    return dt.datetime.fromisoformat(s)
+
+
+def _iso(z: dt.datetime) -> str:
+    return z.replace(microsecond=0).isoformat()
+
+
+def aralik(q: dict) -> tuple[dt.datetime, dt.datetime]:
+    """İstekten zaman aralığı [bas, bit): bas/bit (YYYY-AA-GG, bit dahil) ya da son `gun` gün (bugün dahil, şu ana kadar)."""
+    simdi = dt.datetime.now().replace(microsecond=0)
     if q.get("bas") and q.get("bit"):
-        return q["bas"][:10] + "T00:00:00", q["bit"][:10] + "T23:59:59"
+        bas = dt.datetime.fromisoformat(str(q["bas"])[:10])
+        bit = dt.datetime.fromisoformat(str(q["bit"])[:10]) + dt.timedelta(days=1)
+        return bas, min(bit, max(simdi, bas))
     try:
-        gun = max(1, min(730, int(q.get("gun", 7))))
+        gun = max(1, min(730, int(q.get("gun", 1))))
     except (TypeError, ValueError):
-        gun = 7
-    bas = (simdi - dt.timedelta(days=gun - 1)).replace(hour=0, minute=0, second=0, microsecond=0)
-    return bas.isoformat(), simdi.replace(microsecond=0).isoformat()
+        gun = 1
+    bas = (simdi - dt.timedelta(days=gun - 1)).replace(hour=0, minute=0, second=0)
+    return bas, simdi
 
 
-def _olaylar(bas: str, bit: str, kamera: str | None = None, yanlislar: bool = False) -> list[dict]:
-    sql, p = "SELECT * FROM olay WHERE zaman >= ? AND zaman <= ?", [bas, bit]
+def plan() -> dict:
+    return depo.genel().get("vardiya_plani") or {"gunler": {}}
+
+
+def kamera_ayari(kod: str) -> dict:
+    try:
+        return json.loads((yollar.AYAR / f"{kod}.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def parcalar(bas: dt.datetime, bit: dt.datetime, kamera: str | None = None) -> list[dict]:
+    """[bas, bit) ile kesişen parçalar (eskiden yeniye)."""
+    sql = "SELECT * FROM parca WHERE bas < ? AND (bit IS NULL OR bit > ?)"
+    p: list = [_iso(bit), _iso(bas)]
     if kamera:
         sql += " AND kamera = ?"
         p.append(kamera)
-    if not yanlislar:
-        sql += " AND durum != 'yanlis'"
-    out = depo.sor(sql + " ORDER BY zaman DESC, id DESC", *p)
-    vs = depo.genel()["vardiyalar"]
-    for o in out:
-        o["vardiya"] = depo.vardiya(o["zaman"], vs)
+    return depo.sor(sql + " ORDER BY bas, id", *p)
+
+
+def _son(p: dict, simdi: dt.datetime) -> dt.datetime:
+    """Parçanın bitişi; sürüyorsa şimdi."""
+    return _z(p["bit"]) if p.get("bit") else max(simdi, _z(p["bas"]))
+
+
+def _kesisim(a0, a1, b0, b1) -> float:
+    return max(0.0, (min(a1, b1) - max(a0, b0)).total_seconds())
+
+
+def _planli(bas, bit, vardiya_adi: str | None = None):
+    araliklar = vardiya.araliklar(plan(), bas, bit)
+    if vardiya_adi:
+        araliklar = [a for a in araliklar if a[2] == vardiya_adi]
+    return araliklar
+
+
+def durus_mu(p: dict) -> bool:
+    return p["durum"] not in DURUS_DISI and not (p["durum"] == "KAPALI" and p.get("neden") == "vardiya_disi")
+
+
+def makine_ozeti(kod: str, bas: dt.datetime, bit: dt.datetime, vardiya_adi: str | None = None, ps: list[dict] | None = None) -> dict:
+    """Bir makinenin [bas, bit) içindeki planlı süre özeti (kullanılabilirlik, duruşlar, OEE)."""
+    simdi = dt.datetime.now()
+    ayar = kamera_ayari(kod)
+    p_ = kurallar.ayarlar(ayar)
+    en_az = float(p_["durus_en_az_sn"])
+    planli = _planli(bas, bit, vardiya_adi)
+    ps = parcalar(bas, bit, kod) if ps is None else ps
+    sureler: dict[str, float] = defaultdict(float)
+    etiketler: dict[str, dict] = defaultdict(lambda: {"sn": 0.0, "n": 0})
+    duruslar = []
+    for p in ps:
+        pb, pe = _z(p["bas"]), _son(p, simdi)
+        icinde = sum(_kesisim(pb, pe, a, b) for a, b, _ in planli)
+        sureler[p["durum"]] += icinde
+        toplam = (pe - pb).total_seconds()
+        if durus_mu(p) and toplam >= en_az and icinde > 0:
+            duruslar.append({**p, "sure_sn": round(toplam, 1), "planli_sn": round(icinde, 1), "suruyor": not p.get("bit")})
+            e = etiketler[p.get("etiket") or ETIKETSIZ]
+            e["sn"] += icinde
+            e["n"] += 1
+    planli_sn = sum((b - a).total_seconds() for a, b, _ in planli)
+    izlenen = sum(v for k, v in sureler.items() if k != "BILINMIYOR")
+    calisma = sureler.get("CALISIYOR", 0.0)
+    a = calisma / izlenen if izlenen > 0 else None
+    # çevrimler (deneysel) ve performans
+    cevrim = 0
+    if p_["cevrim"] and planli:
+        for c in depo.sor("SELECT zaman FROM cevrim WHERE kamera = ? AND zaman >= ? AND zaman < ?", kod, _iso(bas), _iso(bit)):
+            z = _z(c["zaman"])
+            cevrim += any(x <= z < y for x, y, _ in planli)
+    ideal = (ayar.get("uretim") or {}).get("ideal_cevrim_sn")
+    perf = None
+    if ideal and p_["cevrim"] and calisma > 0:
+        perf = float(ideal) * cevrim / calisma
+    # kalite (elle girilen)
+    kal = depo.sor("SELECT SUM(toplam) AS toplam, SUM(hatali) AS hatali, COUNT(*) AS n FROM kalite WHERE kamera = ? AND tarih >= ? AND tarih <= ?"
+                   + (" AND vardiya = ?" if vardiya_adi else ""), kod, bas.date().isoformat(),
+                   (bit - dt.timedelta(microseconds=1)).date().isoformat(), *([vardiya_adi] if vardiya_adi else []))[0]
+    kalite = None
+    toplam_adet = kal["toplam"] if kal["toplam"] else (cevrim if p_["cevrim"] else None)
+    if kal["n"] and toplam_adet:
+        kalite = max(0.0, (toplam_adet - (kal["hatali"] or 0)) / toplam_adet)
+    oee = a * perf * kalite if None not in (a, perf, kalite) else None
+    return {
+        "kod": kod, "ad": ayar.get("ad", kod), "planli_sn": round(planli_sn), "izlenen_sn": round(izlenen),
+        "kapsam": round(izlenen / planli_sn, 4) if planli_sn else None,
+        "sureler": {k: round(v) for k, v in sureler.items()}, "calisma_sn": round(calisma),
+        "kullanilabilirlik": None if a is None else round(a, 4),
+        "durus_sayisi": len(duruslar), "durus_sn": round(sum(d["planli_sn"] for d in duruslar)),
+        "etiketsiz": sum(1 for d in duruslar if not d.get("etiket")),
+        "cevrim": cevrim if p_["cevrim"] else None,
+        "cevrim_saat": round(cevrim / (calisma / 3600), 1) if p_["cevrim"] and calisma >= 60 else None,
+        "ideal_cevrim_sn": ideal, "performans": None if perf is None else round(perf, 4),
+        "kalite": None if kalite is None else round(kalite, 4), "kalite_girdi": {"toplam": kal["toplam"], "hatali": kal["hatali"]} if kal["n"] else None,
+        "oee": None if oee is None else round(oee, 4),
+        "kaynak": {"kullanilabilirlik": "olculen", "performans": "olculen+girilen", "kalite": "girilen"},
+        "pareto": pareto_sirala(etiketler),
+        "duruslar": duruslar,
+    }
+
+
+def pareto_sirala(etiketler: dict) -> list[dict]:
+    out = sorted(({"etiket": k, "sn": round(v["sn"]), "n": v["n"]} for k, v in etiketler.items()), key=lambda x: -x["sn"])
+    toplam = sum(x["sn"] for x in out) or 1
+    birikim = 0
+    for x in out:
+        birikim += x["sn"]
+        x["oran"] = round(x["sn"] / toplam, 4)
+        x["birikim"] = round(birikim / toplam, 4)
     return out
 
 
-def _olcumler(bas: str, bit: str, kamera: str | None = None, tam: bool = False) -> list[dict]:
-    alanlar = "*" if tam else "id, kamera, kamera_ad, bas, sure_sn, analiz, alev_sn, duman_sn, son_kare"
-    sql, p = f"SELECT {alanlar} FROM olcum WHERE bas >= ? AND bas <= ?", [bas, bit]
-    if kamera:
-        sql += " AND kamera = ?"
-        p.append(kamera)
-    return depo.sor(sql + " ORDER BY bas", *p)
-
-
-def son_kritik() -> int:
-    """En son kritik olayın numarası (panel yeni kritik olayda siren çalar)."""
-    return depo.sor("SELECT COALESCE(MAX(id), 0) AS n FROM olay WHERE duzey = 'kritik'")[0]["n"]
-
-
-def son_kritikler(sinir: int = 10) -> list[dict]:
-    """Son kritik olaylar (yeniden eskiye): birden çok kamera aynı anda izlenirken iki yoklama arasında farklı kameralardan
-    birden çok kritik olay gelebilir; panel hepsini bildirir, yalnızca en sonuncusunu değil."""
-    return depo.sor("SELECT id, zaman, kamera, kamera_ad, kural, kural_ad FROM olay WHERE duzey = 'kritik' ORDER BY id DESC LIMIT ?",
-                    max(1, int(sinir)))
+def kamera_kodlari() -> list[str]:
+    return sorted(y.stem for y in yollar.AYAR.glob("*.json") if not y.stem.startswith("_"))
 
 
 def kameralar() -> list[dict]:
-    """Ayar dosyası olan kameralar ve son durumları."""
+    """Ayar dosyası olan kameralar, şu anki durumları ve bugünkü kullanılabilirlik (Kontrol Odası)."""
+    import kuyruk
+
     out = []
-    son = {r["kamera"]: r["bas"] for r in depo.sor("SELECT kamera, MAX(bas) AS bas FROM olcum GROUP BY kamera")}
-    acik = {r["kamera"]: r for r in depo.sor(
-        "SELECT kamera, COUNT(*) AS n, SUM(ciddi) AS ciddi, MAX(puan) AS puan, SUM(suruyor) AS suruyor FROM olay WHERE durum = 'acik' GROUP BY kamera")}
-    for yol in sorted(yollar.AYAR.glob("*.json")):
-        if yol.stem.startswith("_"):
+    simdi = dt.datetime.now()
+    bugun = simdi.replace(hour=0, minute=0, second=0, microsecond=0)
+    pl = plan()
+    for kod in kamera_kodlari():
+        a = kamera_ayari(kod)
+        if not a:
             continue
-        try:
-            a = json.loads(yol.read_text(encoding="utf-8"))
-        except Exception:
-            continue
-        kod = a.get("kod") or yol.stem
-        ac = acik.get(kod, {})
+        son = depo.sor("SELECT * FROM parca WHERE kamera = ? ORDER BY bas DESC, id DESC LIMIT 1", kod)
+        son = son[0] if son else None
         kare = yollar.AYAR / f"_kare_{kod}.jpg"
-        son_kare = yollar.CIKTI / kod / "son_kare.jpg"  # motor, çalışırken saniyede bir yeniler
+        son_kare = yollar.CIKTI / kod / "son_kare.jpg"
+        canli = time.time() - kuyruk.SON_KAYIT.get(kod, 0.0) < 30
+        durum = son["durum"] if son else None
+        sure = None
+        if son:
+            sure = ((_z(son["bit"]) if son["bit"] else simdi) - _z(son["bas"])).total_seconds()
+        if canli and not vardiya.vardiyada(pl, simdi):
+            durum = "KAPALI"
+        oz = makine_ozeti(kod, bugun, simdi)
         out.append({
             "kod": kod, "ad": a.get("ad", kod), "tur": (a.get("kamera") or {}).get("tur", "rtsp"),
-            "bolge": len(a.get("bolgeler") or []), "kural": len(kurallar.coz(a)),
-            "son_analiz": son.get(kod), "son_kare": f"/cikti/{kod}/son_kare.jpg?t={son_kare.stat().st_mtime_ns // 1_000_000}" if son_kare.exists() else None,
+            "lamba": len(a.get("lambalar") or []), "hareket": len(a.get("hareket") or []),
+            "operator": bool(len(((a.get("operator") or {}).get("poly")) or []) >= 3),
+            "kalibre": _kalibre_mi(a),
+            "durum": durum, "neden": son.get("ipucu") if son else None, "sure_sn": round(sure) if sure is not None else None,
+            "acik": bool(son and not son["bit"]), "canli": canli, "son_veri": (son["bit"] or son["bas"]) if son else None,
+            "bugun": {k: oz[k] for k in ("kullanilabilirlik", "durus_sayisi", "durus_sn", "calisma_sn", "planli_sn", "izlenen_sn", "etiketsiz")},
+            "son_kare": f"/cikti/{kod}/son_kare.jpg?t={son_kare.stat().st_mtime_ns // 1_000_000}" if son_kare.exists() else None,
             "ayar_karesi": f"/ayar/{kare.name}?t={int(kare.stat().st_mtime)}" if kare.exists() else None,
-            "acik": ac.get("n", 0), "acik_kritik": ac.get("ciddi") or 0, "suruyor": ac.get("suruyor") or 0, "en_yuksek_puan": ac.get("puan") or 0,
             "ornek": kod in yollar.ORNEK_ADLARI,
         })
     return out
 
 
-def _gunler(bas: str, bit: str) -> list[str]:
-    a, b = dt.date.fromisoformat(bas[:10]), dt.date.fromisoformat(bit[:10])
-    return [(a + dt.timedelta(days=i)).isoformat() for i in range((b - a).days + 1)]
+def _kalibre_mi(a: dict) -> dict:
+    lm = a.get("lambalar") or []
+    hb = a.get("hareket") or []
+    return {"lamba": all((x.get("kal") or {}).get("kapali") for x in lm) if lm else None,
+            "hareket": all(x.get("esik") not in (None, "") or (x.get("kal") or {}).get("esik") is not None for x in hb) if hb else None}
 
 
-def ozet(q: dict) -> dict:
-    """Kontrol Odası."""
+def duruslar(q: dict) -> dict:
+    """Duruş listesi (yeniden eskiye) ve neden etiketleri."""
     bas, bit = aralik(q)
-    olaylar, olcumler = _olaylar(bas, bit), _olcumler(bas, bit)
-    gunluk = {g: {"gun": g, "olay": 0, "kritik": 0, "izlenen_sn": 0.0, "tespit_sn": 0.0} for g in _gunler(bas, bit)}
-    for m in olcumler:
-        g = gunluk.get(m["bas"][:10])
-        if g:
-            g["izlenen_sn"] += m["sure_sn"]
-            g["tespit_sn"] += max(m["alev_sn"], m["duman_sn"])
-    for o in olaylar:
-        g = gunluk.get(o["zaman"][:10])
-        if g:
-            g["olay"] += 1
-            g["kritik"] += o["ciddi"]
-    aciklar = sorted((o for o in olaylar if o["durum"] == "acik"), key=lambda o: (-o["suruyor"], -o["puan"], o["zaman"]))
-    return {
-        "bas": bas, "bit": bit, "tesis": depo.genel()["tesis"],
-        "izlenen_sn": round(sum(m["sure_sn"] for m in olcumler)), "olay": len(olaylar),
-        "kritik": sum(o["ciddi"] for o in olaylar), "acik": len(aciklar), "suruyor": sum(o["suruyor"] for o in aciklar),
-        "seri": [{**g, "izlenen_sn": round(g["izlenen_sn"]), "tespit_sn": round(g["tespit_sn"])} for g in gunluk.values()],
-        "kameralar": kameralar(), "canli": aciklar[:12],
-    }
+    kodlar = [q["kamera"]] if q.get("kamera") else kamera_kodlari()
+    hepsi = []
+    for kod in kodlar:
+        oz = makine_ozeti(kod, bas, bit, q.get("vardiya") or None)
+        hepsi += oz["duruslar"]
+    if q.get("etiketsiz"):
+        hepsi = [d for d in hepsi if not d.get("etiket")]
+    hepsi.sort(key=lambda d: d["bas"], reverse=True)
+    return {"bas": _iso(bas), "bit": _iso(bit), "duruslar": hepsi[: int(q.get("sinir") or 500)], "nedenler": depo.genel()["nedenler"]}
 
 
-def olaylar(q: dict) -> dict:
-    """Uyarılar listesi (süzgeçli)."""
-    bas, bit = aralik({"gun": q.get("gun", 30), **q})
-    liste = _olaylar(bas, bit, q.get("kamera") or None, yanlislar=True)
-    for alan in ("kategori", "durum", "duzey", "vardiya", "kural"):
-        if q.get(alan):
-            liste = [o for o in liste if str(o[alan]) == q[alan]]
-    if q.get("ciddi") == "1":
-        liste = [o for o in liste if o["ciddi"]]
-    if q.get("sirala") == "puan":
-        liste.sort(key=lambda o: (-o["puan"], o["zaman"]))
-    try:
-        sinir = max(1, min(1000, int(q.get("sinir", 200))))
-    except (TypeError, ValueError):
-        sinir = 200
-    gorevler = defaultdict(list)
-    for r in depo.sor("SELECT gorev, olay FROM gorev_olay"):
-        gorevler[r["olay"]].append(r["gorev"])
-    for o in liste:
-        o["gorevler"] = gorevler.get(o["id"], [])
-    return {"toplam": len(liste), "olaylar": liste[:sinir]}
-
-
-def analitik(q: dict) -> dict:
-    """Görsel Analitik: bir kamerada alevin ve dumanın görüldüğü yerler (ısı haritası) ve olayların zamana dağılımı."""
-    bas, bit = aralik({"gun": q.get("gun", 7), **q})
-    kamera = q.get("kamera") or None
-    olcumler = _olcumler(bas, bit, kamera, tam=True)
-    olaylar_ = _olaylar(bas, bit, kamera)
-    if q.get("kategori"):
-        olaylar_ = [o for o in olaylar_ if o["kategori"] == q["kategori"]]
-    if q.get("kural"):
-        olaylar_ = [o for o in olaylar_ if o["kural"] == q["kural"]]
-    if q.get("ciddi") == "1":
-        olaylar_ = [o for o in olaylar_ if o["ciddi"]]
-    gen = yuk = 0
-    alev = duman = None
-    saatlik = [{"saat": h, "tespit_sn": 0.0, "olay": 0} for h in range(24)]
-    for m in olcumler:
-        iz = json.loads(m["izgara"])
-        if alev is None:
-            gen, yuk = iz["gen"], iz["yuk"]
-            alev = [[0.0] * gen for _ in range(yuk)]
-            duman = [[0.0] * gen for _ in range(yuk)]
-        if iz["gen"] == gen and iz["yuk"] == yuk:
-            for y in range(yuk):
-                for x in range(gen):
-                    alev[y][x] += iz["alev"][y][x]
-                    duman[y][x] += iz["duman"][y][x]
-        saatlik[int(m["bas"][11:13])]["tespit_sn"] += max(m["alev_sn"], m["duman_sn"])
-    for o in olaylar_:
-        saatlik[int(o["zaman"][11:13])]["olay"] += 1
-    olay_izgara = [[0] * gen for _ in range(yuk)] if gen else []
-    for o in olaylar_:
-        if gen and o["x"] is not None:
-            olay_izgara[min(yuk - 1, max(0, int(o["y"] * yuk)))][min(gen - 1, max(0, int(o["x"] * gen)))] += o["puan"]
-    yogun = max(saatlik, key=lambda s: (s["olay"], s["tespit_sn"])) if olaylar_ or olcumler else None
-    ayar = {}
-    if kamera and (yollar.AYAR / f"{kamera}.json").exists():
-        ayar = json.loads((yollar.AYAR / f"{kamera}.json").read_text(encoding="utf-8"))
-    kural_say = defaultdict(int)
-    for o in olaylar_:
-        kural_say[(o["kural"], o["kural_ad"])] += 1
-    son_kare = yollar.CIKTI / kamera / "son_kare.jpg" if kamera else None
-    # en riskli hücrenin payı ("bir köşe riskin %X'i")
-    toplam_risk = sum(sum(s) for s in olay_izgara) if gen else 0
-    en_hucre = max((v for s in olay_izgara for v in s), default=0) if gen else 0
-    return {
-        "bas": bas, "bit": bit, "kamera": kamera, "parca": len(olcumler),
-        "son_kare": f"/cikti/{kamera}/son_kare.jpg?t={son_kare.stat().st_mtime_ns // 1_000_000}" if son_kare is not None and son_kare.exists() else None,
-        "izgara": {"gen": gen, "yuk": yuk, "alev": alev or [], "duman": duman or [], "olay": olay_izgara},
-        "bolgeler": ayar.get("bolgeler") or [],
-        "noktalar": [{"x": o["x"], "y": o["y"], "puan": o["puan"], "kural_ad": o["kural_ad"], "id": o["id"]} for o in olaylar_ if o["x"] is not None][:500],
-        "sayilar": {
-            "alev_sn": round(sum(m["alev_sn"] for m in olcumler)), "duman_sn": round(sum(m["duman_sn"] for m in olcumler)),
-            "olay": len(olaylar_), "kritik": sum(o["ciddi"] for o in olaylar_), "izlenen_sn": round(sum(m["sure_sn"] for m in olcumler)),
-            "yogun_saat": f"{yogun['saat']:02d}:00" if yogun and (yogun["olay"] or yogun["tespit_sn"] > 0) else None,
-            "en_riskli_pay": round(100 * en_hucre / toplam_risk) if toplam_risk else None,
-        },
-        "saatlik": [{"saat": s["saat"], "tespit_sn": round(s["tespit_sn"]), "olay": s["olay"]} for s in saatlik],
-        "kurallar": sorted(({"kod": k, "ad": ad, "n": n} for (k, ad), n in kural_say.items()), key=lambda r: -r["n"]),
-    }
+def zaman_cizelgesi(kod: str, gun: dt.date) -> dict:
+    """Bir günün zaman çizelgesi: parçalar (gün sınırında kesilmiş) ve planlı aralıklar."""
+    bas = dt.datetime.combine(gun, dt.time())
+    bit = bas + dt.timedelta(days=1)
+    simdi = dt.datetime.now()
+    out = []
+    for p in parcalar(bas, min(bit, max(simdi, bas)), kod):
+        pb, pe = max(_z(p["bas"]), bas), min(_son(p, simdi), bit)
+        if pe > pb:
+            out.append({"durum": p["durum"], "bas": _iso(pb), "bit": _iso(pe), "ipucu": p.get("ipucu"), "etiket": p.get("etiket"), "id": p["id"]})
+    return {"gun": gun.isoformat(), "parcalar": out, "planli": [{"bas": _iso(a), "bit": _iso(b), "ad": ad} for a, b, ad in vardiya.araliklar(plan(), bas, bit)]}
 
 
 def rapor(q: dict) -> dict:
-    """Raporlar: olay eğilimi ve kural / kamera / vardiya / bölge kırılımları."""
-    bas, bit = aralik({"gun": q.get("gun", 30), **q})
-    olaylar_, olcumler = _olaylar(bas, bit), _olcumler(bas, bit)
-    gunler = _gunler(bas, bit)
-    haftalik = len(gunler) > 62
-
-    def kova(tarih: str) -> str:
-        if not haftalik:
-            return tarih
-        d = dt.date.fromisoformat(tarih)
-        return (d - dt.timedelta(days=d.weekday())).isoformat()
-
-    egilim = {}
-    for g in gunler:
-        egilim.setdefault(kova(g), {"d": kova(g), "olay": 0, "kritik": 0, "risk": 0})
-    for o in olaylar_:
-        e = egilim.get(kova(o["zaman"][:10]))
-        if e:
-            e["olay"] += 1
-            e["kritik"] += o["ciddi"]
-            e["risk"] += o["puan"]
-
-    def kirilim(alan: str, ad_alani: str | None = None) -> list[dict]:
-        g = defaultdict(lambda: {"n": 0, "kritik": 0, "risk": 0, "sure_sn": 0.0})
-        for o in olaylar_:
-            x = g[(o[alan], o[ad_alani] if ad_alani else o[alan])]
-            x["n"] += 1
-            x["kritik"] += o["ciddi"]
-            x["risk"] += o["puan"]
-            x["sure_sn"] += o["sure_sn"]
-        return sorted(({"kod": k, "ad": ad, **{a: (round(v, 1) if isinstance(v, float) else v) for a, v in x.items()}}
-                       for (k, ad), x in g.items()), key=lambda r: -r["risk"])
-
-    yanit = []
-    for o in olaylar_:
-        if o["durum_zamani"] and o["durum"] != "acik":
-            try:
-                yanit.append((dt.datetime.fromisoformat(o["durum_zamani"]) - dt.datetime.fromisoformat(o["zaman"])).total_seconds() / 60)
-            except ValueError:
-                pass
-    # önceki eşit uzunluktaki dönemle karşılaştırma
-    uzun = dt.datetime.fromisoformat(bit) - dt.datetime.fromisoformat(bas)
-    obas = (dt.datetime.fromisoformat(bas) - uzun - dt.timedelta(seconds=1)).isoformat()
-    obit = (dt.datetime.fromisoformat(bas) - dt.timedelta(seconds=1)).isoformat()
-    gorevler = depo.sor("SELECT durum, COUNT(*) AS n FROM gorev GROUP BY durum")
-    kategori = kirilim("kategori")
-    for r in kategori:
-        r["ad"] = kurallar.KATEGORILER.get(r["kod"], r["kod"])
-    return {
-        "bas": bas, "bit": bit, "tesis": depo.genel()["tesis"], "haftalik": haftalik,
-        "olay": len(olaylar_), "onceki_olay": len(_olaylar(obas, obit)), "kritik": sum(o["ciddi"] for o in olaylar_),
-        "risk": sum(o["puan"] for o in olaylar_),
-        "acik": sum(1 for o in olaylar_ if o["durum"] == "acik"), "cozulen": sum(1 for o in olaylar_ if o["durum"] == "cozuldu"),
-        "yanlis": depo.sor("SELECT COUNT(*) AS n FROM olay WHERE zaman >= ? AND zaman <= ? AND durum = 'yanlis'", bas, bit)[0]["n"],
-        "izlenen_sn": round(sum(m["sure_sn"] for m in olcumler)),
-        "ort_yanit_dk": round(sum(yanit) / len(yanit), 1) if yanit else None,
-        "egilim": list(egilim.values()),
-        "kurallar": kirilim("kural", "kural_ad"), "kameralar": kirilim("kamera", "kamera_ad"), "vardiyalar": kirilim("vardiya"),
-        "kategoriler": kategori, "bolgeler": [r for r in kirilim("bolge") if r["kod"]],
-        "gorevler": {r["durum"]: r["n"] for r in gorevler},
-    }
+    """Makine başına özet + gün başına zaman çizelgesi + toplam Pareto."""
+    bas, bit = aralik(q)
+    kodlar = [q["kamera"]] if q.get("kamera") else kamera_kodlari()
+    makineler = [makine_ozeti(k, bas, bit, q.get("vardiya") or None) for k in kodlar]
+    tum: dict[str, dict] = defaultdict(lambda: {"sn": 0.0, "n": 0})
+    for m in makineler:
+        for x in m["pareto"]:
+            tum[x["etiket"]]["sn"] += x["sn"]
+            tum[x["etiket"]]["n"] += x["n"]
+        m.pop("duruslar")
+    gunler = []
+    g = bas.date()
+    while g <= (bit - dt.timedelta(seconds=1)).date() and len(gunler) < 31:
+        gunler.append(g)
+        g += dt.timedelta(days=1)
+    cizelgeler = {k: [zaman_cizelgesi(k, g) for g in gunler] for k in kodlar} if len(gunler) <= 7 else {}
+    vardiya_adlari = sorted({v.get("ad") for gl in (plan().get("gunler") or {}).values() for v in gl or [] if v.get("ad")})
+    return {"tesis": depo.genel().get("tesis"), "bas": _iso(bas), "bit": _iso(bit), "makineler": makineler, "pareto": pareto_sirala(tum),
+            "cizelgeler": cizelgeler, "vardiyalar": vardiya_adlari}
 
 
-def gorevler() -> list[dict]:
-    """Görevler; her biri için bağlı olaylar ve kapanış sonrası doğrulama."""
-    liste = depo.sor("SELECT * FROM gorev ORDER BY (durum = 'kapandi'), COALESCE(son_tarih, '9999'), id DESC")
-    bugun = dt.date.today().isoformat()
-    for g in liste:
-        bagli = depo.sor("SELECT o.id, o.zaman, o.kural, o.kural_ad, o.kamera, o.kamera_ad, o.bolge, o.puan, o.kare, o.klip FROM gorev_olay b "
-                         "JOIN olay o ON o.id = b.olay WHERE b.gorev = ? ORDER BY o.zaman DESC", g["id"])
-        g["olaylar"] = bagli
-        g["gecikti"] = bool(g["son_tarih"] and g["durum"] != "kapandi" and g["son_tarih"] < bugun)
-        # aynı kamera + kural (+ bölge) için haftalık olay sayısı: önlem işe yaradı mı?
-        kamera = g["kamera"] or (bagli[0]["kamera"] if bagli else None)
-        kural = g["kural"] or (bagli[0]["kural"] if bagli else None)
-        g["haftalar"], g["dogrulama"] = [], None
-        if kamera and kural:
-            sql, p = "SELECT zaman, puan FROM olay WHERE kamera = ? AND kural = ? AND durum != 'yanlis'", [kamera, kural]
-            if g["bolge"]:
-                sql += " AND bolge = ?"
-                p.append(g["bolge"])
-            hafta = defaultdict(int)
-            for o in depo.sor(sql, *p):
-                d = dt.date.fromisoformat(o["zaman"][:10])
-                hafta[(d - dt.timedelta(days=d.weekday())).isoformat()] += 1
-            g["haftalar"] = [{"hafta": h, "n": n} for h, n in sorted(hafta.items())][-10:]
-            if g["durum"] == "kapandi" and g["kapanma"]:
-                sonra = depo.sor(sql + " AND zaman > ?", *p, g["kapanma"])
-                izleme = depo.sor("SELECT COUNT(*) AS n FROM olcum WHERE kamera = ? AND bas > ?", kamera, g["kapanma"])[0]["n"]
-                g["dogrulama"] = {"sonra_olay": len(sonra), "sonra_parca": izleme,
-                                  "durum": "bekliyor" if izleme == 0 else ("tekrarladi" if sonra else "dogrulandi")}
-    return liste
+def etiketle(idler: list[int], etiket: str | None, notu: str | None = None) -> int:
+    """Duruşlara neden etiketi verir (None: etiketi kaldırır). Etiket genel ayardaki listede olmalı."""
+    if etiket is not None and etiket not in depo.genel()["nedenler"]:
+        raise SystemExit("Bu neden listede yok. Önce Ayarlar'da nedenler listesine ekleyin.")
+    n = 0
+    for i in idler:
+        n += 1 if depo.sor("SELECT id FROM parca WHERE id = ?", int(i)) else 0
+        depo.yaz("UPDATE parca SET etiket = ?, etiket_notu = COALESCE(?, etiket_notu), etiket_zamani = ? WHERE id = ?",
+                 etiket, (str(notu)[:500] if notu is not None else None), depo.simdi(), int(i))
+    return n
 
 
-def excel() -> Path:
-    """Son 30 günün raporunu cikti/rapor.xlsx olarak yazar."""
+def kalite_yaz(kod: str, tarih: str, vardiya_adi: str, toplam, hatali) -> None:
+    dt.date.fromisoformat(tarih)
+    toplam = None if toplam in (None, "") else max(0, int(toplam))
+    hatali = max(0, int(hatali or 0))
+    if toplam is not None and hatali > toplam:
+        raise SystemExit("Hatalı adet toplamdan büyük olamaz.")
+    depo.yaz("INSERT INTO kalite (kamera, tarih, vardiya, toplam, hatali, zaman) VALUES (?, ?, ?, ?, ?, ?) "
+             "ON CONFLICT(kamera, tarih, vardiya) DO UPDATE SET toplam = excluded.toplam, hatali = excluded.hatali, zaman = excluded.zaman",
+             kod, tarih, vardiya_adi or "", toplam, hatali, depo.simdi())
+
+
+def _yuzde(x) -> str:
+    return "" if x is None else f"%{100 * x:.1f}"
+
+
+def excel(q: dict | None = None) -> Path:
+    """Raporu cikti/rapor.xlsx olarak yazar (varsayılan son 7 gün)."""
     from openpyxl import Workbook
     from openpyxl.styles import Font
 
-    r = rapor({"gun": 30})
-    duzey = {"kritik": "kritik", "yuksek": "yüksek"}
+    q = dict(q or {})
+    q.setdefault("gun", 7)
+    r = rapor(q)
+    d = duruslar(q)
     kitap = Workbook()
     s = kitap.active
     s.title = "Özet"
-    for satir in (["Tesis", r["tesis"]], ["Dönem", f"{r['bas'][:10]} – {r['bit'][:10]}"], ["Olay", r["olay"]],
-                  ["Önceki dönemde olay", r["onceki_olay"]], ["Kritik olay", r["kritik"]], ["Açık olay", r["acik"]],
-                  ["Çözülen olay", r["cozulen"]], ["Yanlış alarm", r["yanlis"]], ["İzlenen süre (saat)", round(r["izlenen_sn"] / 3600, 2)],
-                  ["Ortalama yanıt süresi (dk)", r["ort_yanit_dk"]]):
-        s.append(satir)
-    for ad, baslik, liste in (("Kurallar", "Kural", r["kurallar"]), ("Kameralar", "Kamera", r["kameralar"]),
-                              ("Vardiyalar", "Vardiya", r["vardiyalar"]), ("Bölgeler", "Bölge", r["bolgeler"])):
-        s = kitap.create_sheet(ad)
-        s.append([baslik, "Olay", "Kritik", "Risk puanı toplamı", "Toplam süre (sn)"])
-        for x in liste:
-            s.append([x["ad"], x["n"], x["kritik"], x["risk"], x["sure_sn"]])
-    s = kitap.create_sheet("Olaylar")
-    s.append(["No", "Zaman", "Kamera", "Kural", "Kategori", "Düzey", "Bölge", "Vardiya", "Önem", "Olasılık", "Risk puanı", "Süre (sn)", "Durum", "Üstlenen", "Not"])
-    for o in _olaylar(r["bas"], r["bit"], yanlislar=True):
-        s.append([o["id"], o["zaman"].replace("T", " "), o["kamera_ad"], o["kural_ad"], kurallar.KATEGORILER.get(o["kategori"], o["kategori"]),
-                  duzey.get(o["duzey"], o["duzey"]), o["bolge"], o["vardiya"], o["onem"], o["olasilik"], o["puan"], o["sure_sn"],
-                  {"acik": "açık", "ustlenildi": "üstlenildi", "cozuldu": "çözüldü", "yanlis": "yanlış alarm"}.get(o["durum"], o["durum"]),
-                  o["ustlenen"], o["notlar"]])
-    s = kitap.create_sheet("Görevler")
-    s.append(["No", "Başlık", "Sorumlu", "Son tarih", "Durum", "Bağlı olay", "Oluşturma", "Kapanma", "Doğrulama"])
-    for g in gorevler():
-        s.append([g["id"], g["baslik"], g["sorumlu"], g["son_tarih"], {"acik": "açık", "suruyor": "sürüyor", "kapandi": "kapandı"}.get(g["durum"]),
-                  len(g["olaylar"]), g["olusturma"].replace("T", " "), (g["kapanma"] or "").replace("T", " "),
-                  {"dogrulandi": "kamera doğruladı", "tekrarladi": "tekrarladı", "bekliyor": "izleme bekleniyor"}.get((g["dogrulama"] or {}).get("durum"), "")])
+    s.append(["Tesis", r["tesis"]])
+    s.append(["Dönem", f"{r['bas'].replace('T', ' ')} – {r['bit'].replace('T', ' ')}"])
+    s.append(["Ölçülen: kullanılabilirlik, duruşlar, çevrim sayısı (deneysel). Girilen: ideal çevrim süresi, toplam ve hatalı adet."])
+    s.append([])
+    s.append(["Makine", "Planlı (saat)", "İzlenen (saat)", "Çalışma (saat)", "Kullanılabilirlik (ölçülen)", "Duruş sayısı", "Duruş (dk)",
+              "Etiketsiz duruş", "Çevrim (deneysel)", "Çevrim/saat", "İdeal çevrim sn (girilen)", "Performans", "Kalite (girilen)", "OEE"])
+    baslik_satiri = s.max_row
+    for m in r["makineler"]:
+        s.append([m["ad"], round(m["planli_sn"] / 3600, 2), round(m["izlenen_sn"] / 3600, 2), round(m["calisma_sn"] / 3600, 2),
+                  _yuzde(m["kullanilabilirlik"]), m["durus_sayisi"], round(m["durus_sn"] / 60, 1), m["etiketsiz"], m["cevrim"], m["cevrim_saat"],
+                  m["ideal_cevrim_sn"], _yuzde(m["performans"]), _yuzde(m["kalite"]), _yuzde(m["oee"])])
+    for h in s[baslik_satiri]:
+        h.font = Font(bold=True)
+    s = kitap.create_sheet("Duruşlar")
+    s.append(["Makine", "Başlangıç", "Bitiş", "Süre (dk)", "Durum", "Motorun ipucu", "Neden (etiket)", "Not"])
+    for x in d["duruslar"]:
+        s.append([x["kamera_ad"], x["bas"].replace("T", " "), (x["bit"] or "sürüyor").replace("T", " "), round(x["sure_sn"] / 60, 1),
+                  kurallar.DURUMLAR.get(x["durum"], {}).get("ad", x["durum"]), x.get("ipucu"), x.get("etiket"), x.get("etiket_notu")])
+    s = kitap.create_sheet("Pareto")
+    s.append(["Neden", "Duruş (dk)", "Adet", "Oran", "Birikimli"])
+    for x in r["pareto"]:
+        s.append([x["etiket"], round(x["sn"] / 60, 1), x["n"], _yuzde(x["oran"]), _yuzde(x["birikim"])])
+    s = kitap.create_sheet("Parçalar")
+    s.append(["Makine", "Durum", "Başlangıç", "Bitiş", "Süre (sn)", "İpucu", "Etiket"])
+    bas, bit = aralik(q)
+    for p in parcalar(bas, bit):
+        s.append([p["kamera_ad"], kurallar.DURUMLAR.get(p["durum"], {}).get("ad", p["durum"]), p["bas"].replace("T", " "),
+                  (p["bit"] or "").replace("T", " "), p["sure_sn"], p.get("ipucu"), p.get("etiket")])
     for s in kitap.worksheets:
-        for h in s[1]:
-            h.font = Font(bold=True)
+        if s.title != "Özet":
+            for h in s[1]:
+                h.font = Font(bold=True)
         for sutun in s.columns:
-            s.column_dimensions[sutun[0].column_letter].width = min(48, max(12, max(len(str(h.value or "")) for h in sutun) + 2))
+            s.column_dimensions[sutun[0].column_letter].width = min(40, max(10, max(len(str(h.value or "")) for h in sutun[-50:]) + 2))
     yollar.CIKTI.mkdir(parents=True, exist_ok=True)
     hedef = yollar.CIKTI / "rapor.xlsx"
     kitap.save(hedef)

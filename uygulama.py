@@ -1,7 +1,7 @@
 """Duruş Kamera: çift tıklayınca veri klasörünü kurar, yerel sunucuyu başlatır ve tarayıcıda açar.
 
 Sunucu varsayılan olarak yalnızca 127.0.0.1'i dinler. Ayarlar'da ağ erişimi açılırsa bütün ağ arayüzlerini dinler;
-ağdan gelen istekler yalnızca API anahtarıyla /api/v1/... adreslerini okuyabilir (olay klipleri ve kareleri dahil).
+ağdan gelen istekler yalnızca API anahtarıyla /api/v1/... adreslerini okuyabilir (durum parçalarının kareleri dahil).
 
 Ekranlar tek sayfadır (web/index.html); veriler /api/... adreslerinden JSON olarak gelir.
 """
@@ -45,7 +45,7 @@ TURLER = {
 
 
 class Is:
-    """Arka planda çalışan bir iş (örnek analiz, bağlantı denemesi, bir kameranın canlı izlemesi) ve ekrana yazdıkları."""
+    """Arka planda çalışan bir iş (örnek analiz, bağlantı denemesi, kalibrasyon, bir kameranın canlı izlemesi) ve ekrana yazdıkları."""
 
     _sayac = itertools.count(1)  # tek seferlik işler ve izlemeler ayrı kilitlerle başlar: numara kilitsiz, tekrarsız verilir
 
@@ -169,7 +169,7 @@ def _isi_bitir(is_: Is, metin: str | None = None) -> None:
 
 # Studio'nun kendisine dokunan tek seferlik işler: kurulum Studio'yu günceller, lisans kontrolü (lisans kaydından sonra da
 # çalışır) Studio'yu ve motor dosyalarını yeniden hazırlar. Canlı izlenen kamera varken başlatılmazlar (izlemeler sessizce
-# durdurulmaz: yangın alarmı kullanıcı bilmeden kapanmasın); bunlar sürerken de yeni izleme başlamaz (izleme_baslat).
+# durdurulmaz: ölçüm kullanıcı bilmeden kesilmesin); bunlar sürerken de yeni izleme başlamaz (izleme_baslat).
 STUDIO_ISLERI = {"studio-kurulum": "kurulumu", "studio-dene": "lisans kontrolü", "studio-lisans": "lisans kaydı"}
 
 
@@ -289,7 +289,7 @@ def kameralari_olustur(ayarlar) -> dict:
 def kanal_ayarlari(taban, kanallar, profiller=None) -> list[dict]:
     """Bir kayıt cihazının kanalları için kamera ayarlarını üretir: `taban` formdaki ayardır (kod, ad, bağlantı, kurallar).
 
-    Her kanal `<kod>-k<n>` koduyla ayrı bir kamera olur; bölgeler boş başlar, kurallar kopyalanır. `profiller` verilirse
+    Her kanal `<kod>-k<n>` koduyla ayrı bir kamera olur; lamba, hareket ve operatör bölgeleri boş başlar. `profiller` verilirse
     (ONVIF: cihazdan okunan profil listesi) kanalın profil ve görüntü kaynağı belirteçleri de yazılır: kamera, cihaz
     profilleri sonradan başka sırayla bildirse de aynı fiziksel kanala bağlanır. Listede profili olmayan kanal reddedilir."""
     if not isinstance(taban, dict) or not isinstance(taban.get("kamera"), dict):
@@ -322,7 +322,8 @@ def kanal_ayarlari(taban, kanallar, profiller=None) -> list[dict]:
             p = aday[-1] if kamera.get("akis") == "ana" else aday[0]
             kamera.update(profil=str(p["belirtec"]), kaynak=str(p["kaynak"]),
                           profil_ad=f"Kanal {n} · {p.get('ad') or p['belirtec']} · {p.get('kodlama', '')} {p.get('en', 0)}×{p.get('boy', 0)}")
-        out.append({**taban, "kod": f"{kod}-k{n}", "ad": f"{taban.get('ad') or kod} · Kanal {n}", "kamera": kamera, "bolgeler": []})
+        out.append({**taban, "kod": f"{kod}-k{n}", "ad": f"{taban.get('ad') or kod} · Kanal {n}", "kamera": kamera, "lambalar": [], "hareket": [],
+                    "operator": None})
     return out
 
 
@@ -333,11 +334,11 @@ def ayar_oku(kod: str) -> dict:
     return json.loads(yol.read_text(encoding="utf-8"))
 
 
-def _bildir(olay_numaralari: list[int]) -> None:
-    """Yeni başlayan olayları tanımlı çıkışlara iletir."""
+def _bildir(degisimler: list[dict]) -> None:
+    """Yeni durum değişimlerini tanımlı çıkışlara iletir."""
     import baglanti
 
-    for satir in baglanti.gonder(olay_numaralari):
+    for satir in baglanti.gonder(degisimler):
         print(satir, flush=True)
 
 
@@ -348,7 +349,7 @@ def _studio(korutin):
 
 
 def is_studio_dene(is_: Is) -> dict:
-    """Studio lisansını bir kez kontrol eder: Studio arka planda kısa süre çalışır, yangın modeli açılır (korumalı paketin
+    """Studio lisansını bir kez kontrol eder: Studio arka planda kısa süre çalışır, kişi modeli açılır (korumalı paketin
     lisansı burada doğrulanır). Sonuç saklanır; sonraki açılışlarda yeniden yapılmaz."""
     import studio
 
@@ -367,11 +368,11 @@ def is_studio_dene(is_: Is) -> dict:
 
 
 def _tespit_hatasi(neden: str | None) -> str:
-    return (f"AugeLab Studio'daki tespit çalışmıyor ({neden}). Alev ve duman aranamıyor; "
+    return (f"AugeLab Studio'daki analiz çalışmıyor ({neden}). Makine durumu ölçülemiyor; "
             "model dosyasını ve AugeLab Studio lisansınızı kontrol edin.")
 
 
-KUYRUK_BOSALMADI = ("Studio'dan gelen son kayıtlar işlenemedi (kuyruk boşalmadı). Açık olaylar ve yarım klipler olduğu gibi bırakıldı; "
+KUYRUK_BOSALMADI = ("Studio'dan gelen son kayıtlar işlenemedi (kuyruk boşalmadı). Açık parçalar olduğu gibi bırakıldı; "
                     "veri klasöründeki kuyruk klasörüne bakın.")
 
 
@@ -379,23 +380,23 @@ def _sahneyi_kapat(kod: str, durdur, bekle_sn: float) -> str | None:
     """Sahneyi durdurur (`durdur()`: durdurma işini veren işlev) ve kameranın kuyruğunun boşalmasını bekler.
 
     Dönüş: her şey yolundaysa None; durdurma doğrulanamadıysa ya da kuyruk bekleme süresinde boşalmadıysa nedeni.
-    Neden dönerse çağıran açık olayları kapatmaz, yarım klipleri silmez ve işi hatayla bitirir: sahne hâlâ kayıt
-    bırakıyor olabilir ya da işlenmemiş kayıtlar ve dönüştürülmemiş klipler vardır."""
+    Neden dönerse çağıran açık parçaları kapatmaz ve işi hatayla bitirir: sahne hâlâ kayıt
+    bırakıyor olabilir ya da işlenmemiş kayıtlar vardır."""
     import kuyruk
 
     try:
         _studio(durdur())
     except Exception as e:
-        return (f"AugeLab Studio sürecinin durduğu doğrulanamadı ({type(e).__name__}: {e}). Açık olaylar ve "
-                "yarım klipler olduğu gibi bırakıldı. Programı kapatıp yeniden açın.")
+        return (f"AugeLab Studio sürecinin durduğu doğrulanamadı ({type(e).__name__}: {e}). Açık parçalar "
+                "olduğu gibi bırakıldı. Programı kapatıp yeniden açın.")
     time.sleep(bekle_sn)  # sahnenin son kayıtları kuyruğa düşsün
-    if not kuyruk.bosalsin(kod):  # bu koşunun bütün kayıtları içeri alınmalı, klipleri dönüştürülmeli
+    if not kuyruk.bosalsin(kod):  # bu koşunun bütün kayıtları içeri alınmalı
         return KUYRUK_BOSALMADI
     return None
 
 
 def studioda_analiz(is_: Is, kod: str, en_cok_sn: float = 1800.0) -> None:
-    """Kameranın video dosyasını AugeLab Studio'daki sahnede baştan sona çalıştırır; olaylar kuyruktan panele düşer."""
+    """Kameranın video dosyasını AugeLab Studio'daki sahnede baştan sona çalıştırır; durum parçaları kuyruktan panele düşer."""
     import kuyruk
     import studio
 
@@ -434,13 +435,13 @@ def studioda_analiz(is_: Is, kod: str, en_cok_sn: float = 1800.0) -> None:
             time.sleep(0.5)
     except BaseException as e:  # iş hatası: sahne yine de kapatılır, hata aşağıda yeniden yükseltilir
         hata = e
-    # Temizlik (açık olayları kapatma, yarım klipleri silme) yalnızca sahnenin durduğu doğrulandıysa ve bu koşunun bütün
-    # kuyruk kayıtları içeri alınıp klipleri dönüştürüldüyse yapılır; değilse hiçbir şey silinmez ve iş hatayla biter.
+    # Temizlik (açık parçaları kapatma) yalnızca sahnenin durduğu doğrulandıysa ve bu koşunun bütün
+    # kuyruk kayıtları içeri alındıysa yapılır; değilse hiçbir şey değişmez ve iş hatayla biter.
     sorun = _sahneyi_kapat(kod, lambda: studio.durdur(bilgi), 1.2)
     if sorun is not None:
         print("  uyarı: " + sorun, flush=True)
-    elif not kuyruk.kosu_bitti(kod, kosu) or kuyruk.kosu_hatasi(kod, kosu):  # hata ya da durdurma: süren olaylar kapanış kaydı bırakamadı
-        _acik_olaylari_kapat(kod)
+    elif not kuyruk.kosu_bitti(kod, kosu) or kuyruk.kosu_hatasi(kod, kosu):  # hata ya da durdurma: süren parça kapanış kaydı bırakamadı
+        _acik_parcalari_kapat(kod)
     if hata is not None:
         raise hata
     if kuyruk.kosu_hatasi(kod, kosu):  # bu koşunun hata kaydı "bitti"den sonra, son kayıtlarla işlenmiş olabilir
@@ -449,17 +450,14 @@ def studioda_analiz(is_: Is, kod: str, en_cok_sn: float = 1800.0) -> None:
         raise SystemExit(sorun)
 
 
-def _acik_olaylari_kapat(kod: str) -> None:
-    """Sahne durdurulduğunda süren olaylar kapanış kaydı bırakamaz: panelde "sürüyor" olarak kalmasın, yarım klipler silinsin."""
+def _acik_parcalari_kapat(kod: str) -> None:
+    """Sahne durdurulduğunda süren parça kapanış kaydı bırakamaz: panelde "sürüyor" kalmasın. Bitişi, kameranın son ölçümü
+    (30 sn'de bir gelir) ya da parçanın başıdır; kamera izlenmeyen süre çalışma ya da duruş sayılmaz."""
     import depo
 
-    depo.yaz("UPDATE olay SET suruyor = 0 WHERE kamera = ? AND suruyor = 1", kod)
-    if (yollar.CIKTI / kod).is_dir():
-        for f in (yollar.CIKTI / kod).glob("*.ham.mp4"):
-            try:
-                f.unlink()
-            except OSError:
-                pass
+    depo.yaz("UPDATE parca SET bit = MAX(bas, COALESCE((SELECT MAX(zaman) FROM olcum WHERE olcum.kamera = parca.kamera), bas)), "
+             "sure_sn = MAX(0, (julianday(MAX(bas, COALESCE((SELECT MAX(zaman) FROM olcum WHERE olcum.kamera = parca.kamera), bas))) "
+             "- julianday(bas)) * 86400) WHERE kamera = ? AND bit IS NULL", kod)
 
 
 def _ornegi_temizle(kod: str) -> None:
@@ -482,7 +480,7 @@ def is_ornek(is_: Is) -> dict:
             return {}
         ayar = ayar_oku(kod)
         if (ayar.get("kamera") or {}).get("tur") != "dosya":
-            # örnek kodu canlı bir kaynağa çevrilmiş: kayıtları ve klipleri silinmez, Studio koşusu başlatılmaz
+            # örnek kodu canlı bir kaynağa çevrilmiş: kayıtları silinmez, Studio koşusu başlatılmaz
             print(f"[{n}/{len(kodlar)}] {ayar.get('ad', kod)} atlandı: bu kod artık canlı bir kameraya ait.", flush=True)
             continue
         engel = _kodu_ayir(is_, kod)
@@ -492,6 +490,10 @@ def is_ornek(is_: Is) -> dict:
         print(f"[{n}/{len(kodlar)}] {ayar.get('ad', kod)} AugeLab Studio'da analiz ediliyor…", flush=True)
         t0 = time.time()
         _ornegi_temizle(kod)
+        # örnek bugünün verisi olarak görünsün: videonun başı, analizin başladığı an sayılır
+        ayar["kamera"]["baslangic"] = dt.datetime.now().replace(microsecond=0).isoformat()
+        with _AYAR_KILIDI:
+            ayar_yolu(kod).write_text(json.dumps(ayar, ensure_ascii=False, indent=1), encoding="utf-8")
         kuyruk.SON_KAYIT.pop(kod, None)
         studioda_analiz(is_, kod)
         print(f"[{n}/{len(kodlar)}] bitti ({time.time() - t0:.0f} sn).", flush=True)
@@ -512,7 +514,7 @@ def is_test(is_: Is, kod: str, sifre: str | None) -> dict:
 
 
 def is_izle(is_: Is, kod: str, sifre: str | None, dakika: float) -> dict:
-    """Canlı kamerayı AugeLab Studio'daki sahnede durdurulana kadar izler; olaylar başladığı anda panele düşer.
+    """Canlı kamerayı AugeLab Studio'daki sahnede durdurulana kadar izler; durum değişimleri anında panele düşer.
 
     Her canlı kamera bu işi kendi iş parçacığında, kendi Studio süreciyle yürütür (izleme_baslat); `dakika` kullanılmaz."""
     import kamera
@@ -571,7 +573,7 @@ def is_izle(is_: Is, kod: str, sifre: str | None, dakika: float) -> dict:
     # Video akışındaki kural: durdurma doğrulanamazsa ya da kuyruk boşalmazsa temizlik atlanır ve iş hatayla biter.
     sorun = _sahneyi_kapat(kod, bitir, 1.5)
     if sorun is None:
-        _acik_olaylari_kapat(kod)  # izleme durduruldu: süren olaylar kapanış kaydı bırakamadı
+        _acik_parcalari_kapat(kod)  # izleme durduruldu: süren parça kapanış kaydı bırakamadı
     else:
         print("  uyarı: " + sorun, flush=True)
     if hata is not None:
@@ -599,12 +601,55 @@ def is_video(is_: Is, kod: str) -> dict:
     return {"git": "#/"}
 
 
+def is_kalibre(is_: Is, kod: str, tur: str, yanik: list[str], an: float, sifre: str | None) -> dict:
+    """Lamba ya da hareket kalibrasyonu: birkaç saniyelik görüntüden düzeyleri ölçer ve kamera ayarına yazar. Kamera canlı
+    izleniyorsa izleme yeni ayarla kendiliğinden yeniden başlar (motor ayar dosyasının değiştiğini görür)."""
+    import kalibrasyon
+
+    ayar = ayar_oku(kod)
+    kareler = kalibrasyon.kareler(ayar, sifre, an=an, dur=is_.dur)
+    if is_.dur.is_set():
+        print("Durduruldu; ayar değişmedi.", flush=True)
+        return {}
+    with _AYAR_KILIDI:
+        ayar = ayar_oku(kod)  # görüntü alınırken ayar değişmiş olabilir: en son hali üzerine yazılır
+        sonuc = kalibrasyon.lambalar(ayar, yanik, kareler) if tur == "lamba" else kalibrasyon.hareket_bolgeleri(ayar, kareler)
+        if not sonuc:
+            raise SystemExit("Ölçüm yapılamadı: çizilen bölgeler görüntünün dışında kalıyor olabilir.")
+        ayar_yolu(kod).write_text(json.dumps(ayar, ensure_ascii=False, indent=1), encoding="utf-8")
+    print("Kaydedildi.", flush=True)
+    return {"kod": kod, "kalibrasyon": sonuc, "tamamlandi": True}
+
+
+SAAT_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
+
+
+def vardiya_plani_temizle(plan: dict) -> dict:
+    """Arayüzden gelen vardiya planını doğrular: günde en çok 4 vardiya, vardiyada en çok 4 mola."""
+    out: dict = {"gunler": {}}
+    gunler = plan.get("gunler") if isinstance(plan.get("gunler"), dict) else {}
+    for g in range(7):
+        liste = []
+        for v in (gunler.get(str(g)) or [])[:4]:
+            if not isinstance(v, dict) or not SAAT_RE.match(str(v.get("bas", ""))) or not SAAT_RE.match(str(v.get("bit", ""))):
+                raise SystemExit("Vardiya saatleri SS:DD biçiminde olmalı (ör. 08:00).")
+            molalar = []
+            for m in (v.get("molalar") or [])[:4]:
+                if not isinstance(m, dict) or not SAAT_RE.match(str(m.get("bas", ""))) or not SAAT_RE.match(str(m.get("bit", ""))):
+                    raise SystemExit("Mola saatleri SS:DD biçiminde olmalı (ör. 12:00).")
+                molalar.append({"bas": m["bas"], "bit": m["bit"]})
+            liste.append({"ad": str(v.get("ad") or "").strip()[:30] or f"Vardiya {len(liste) + 1}", "bas": v["bas"], "bit": v["bit"], "molalar": molalar})
+        if liste:
+            out["gunler"][str(g)] = liste
+    return out
+
+
 # ---------------------------------------------------------------- canlı izleme: kamera başına ayrı koşu, açılışta kendiliğinden
 #
 # Her canlı kamera kendi gizli Studio sürecinde, kendi işiyle (Is) izlenir: durdurma, kuyruk boşaltma ve hata ayrı ayrı yürür.
 # Tek seferlik işler (bağlantı denemesi, video ve örnek analizi, Studio denemesi) AKTIF yuvasında birer birer çalışır; izlemeler
-# onları, onlar izlemeleri bekletmez. İzlenmesi istenen kameralar <VERI>/izleme.json'da tutulur (yalnızca kodlar). Yangın
-# alarmı günün her saatinde çalışır: çalışma saati yoktur. Program açılınca istenen kameralar kendiliğinden başlar; hatayla
+# onları, onlar izlemeleri bekletmez. İzlenmesi istenen kameralar <VERI>/izleme.json'da tutulur (yalnızca kodlar). İzleme
+# günün her saatinde sürer; vardiya dışı motor tarafında KAPALI sayılır. Program açılınca istenen kameralar kendiliğinden başlar; hatayla
 # biten kamera artan aralıkla (GERI_CEKILME_SN) yeniden denenir, kullanıcının ilgilenmesi gereken hatada (lisans, şifre, ayar)
 # kendiliğinden denenmez. Kullanıcı durdurursa kamera listeden çıkar; program kapanırken liste olduğu gibi kalır. Kamera şifresi diske yazılmaz: şifre kutusuna yazılan şifre yalnızca bu süreçte bellekte
 # tutulur; program yeniden açılınca şifre gereken kamera (sifre_degiskeni ortam değişkeni yoksa) "şifre bekleniyor" kalır.
@@ -612,10 +657,9 @@ def is_video(is_: Is, kod: str) -> dict:
 
 
 def _en_cok_canli() -> int:
-    """Aynı anda en çok kaç kamera canlı izlenir. Her kamera ayrı bir Studio süreci açar ve yangın modelini (yaklaşık 210 MB)
-    kendi belleğine yükler; analiz kamera başına saniyede yaklaşık iki karedir. Varsayılan Raf Kamera'nınkiyle aynı (8): Yangın
-    kamera başına tek model çalıştırır (Raf iki), yükü daha az olmalıdır; gerçek Studio'da çok kameralı yük ölçülmedi.
-    Bilgisayara göre DURUS_EN_COK_CANLI ortam değişkeniyle değiştirilir."""
+    """Aynı anda en çok kaç kamera canlı izlenir. Her kamera ayrı bir Studio süreci açar ve kişi modelini kendi belleğine
+    yükler; kişi tespiti kamera başına saniyede bir karedir, lamba ve hareket ölçümü hafiftir. Çok kameralı yük gerçek
+    Studio'da ölçülmedi. Bilgisayara göre DURUS_EN_COK_CANLI ortam değişkeniyle değiştirilir."""
     try:
         return max(1, int(os.environ.get("DURUS_EN_COK_CANLI") or 8))
     except ValueError:
@@ -623,8 +667,8 @@ def _en_cok_canli() -> int:
 
 
 EN_COK_CANLI = _en_cok_canli()
-# Art arda hatayla biten izlemenin yeniden deneme beklemesi: 1, 2, 5 dk; sonra hep 5 dk (tavan). Yangın alarmında kesinti
-# pahalı olduğu için tavan kısa tutuldu. Her deneme bir Studio süreci açar; Studio'nun kendi yeniden başlatması da sınırlıdır
+# Art arda hatayla biten izlemenin yeniden deneme beklemesi: 1, 2, 5 dk; sonra hep 5 dk (tavan). Ölçülmeyen süre raporda
+# boşluk bıraktığı için tavan kısa tutuldu. Her deneme bir Studio süreci açar; Studio'nun kendi yeniden başlatması da sınırlıdır
 # (studio.CANLI_YENIDEN_BASLATMA), böylece arızalı bir kamera durmadan açılıp kapanmaz.
 GERI_CEKILME_SN = (60.0, 120.0, 300.0)
 STABIL_SN = 600.0  # en az bu kadar çalışıp düşen izleme "art arda hata" sayılmaz: bekleme baştan (1 dk) başlar
@@ -649,7 +693,7 @@ _MUDAHALE_DESENLERI = [re.compile(d, re.I) for d in (
 # okunamadı, "bilinmiyor" ve listede olmayan her yeni neden.
 MOTOR_MUDAHALE_NEDENLERI = (
     "model yüklenemedi",                                          # Algilayici açılamadı (dosya yok, onnxruntime, bozuk)
-    "lisans:",                                                    # lisans kontrolü sonucu
+    "lisans:",                                                    # lisans kontrolü sonucu (yayım kipindeki engel dahil)
     "Model dosyasının biçimi geçersiz", "Model dosyası doğrulanamadı", "Model bileşeni açılamadı",
     "Windows x64 gerektirir",
     "arayüzsüz analize izin veren etkin bir lisans bulunamadı",   # Studio lisansı etkin değil
@@ -692,7 +736,7 @@ def _kodu_ayir(is_: Is, kod: str) -> str | None:
     with IS_KILIDI:
         with _IZLEME_KILIDI:
             if izleme_calisiyor(kod):
-                return "bu kamera canlı izleniyor; önce izlemeyi durdurun (kayıtları ve klipleri silinmedi)."
+                return "bu kamera canlı izleniyor; önce izlemeyi durdurun (kayıtları silinmedi)."
             is_.kod = kod
     return None
 
@@ -989,7 +1033,7 @@ def _model_indirme_engeli() -> str | None:
     if d["asama"] == "indiriliyor":
         yuzde = round(100 * d["indirilen"] / d["toplam"]) if d["toplam"] else 0
         return f"Algılama modeli indiriliyor (%{yuzde}). İndirme bitince analizi yeniden başlatın."
-    return ("Algılama modeli henüz indirilmedi (yaklaşık 210 MB). Sayfanın üstündeki “Yeniden dene” düğmesiyle indirin; "
+    return ("Algılama modeli henüz indirilmedi. Sayfanın üstündeki “Yeniden dene” düğmesiyle indirin; "
             "indirme bitince analizi başlatın.")
 
 
@@ -1022,8 +1066,8 @@ def durum() -> dict:
         "uygulama": yollar.UYGULAMA, "surum": yollar.SURUM, "veri": str(yollar.VERI),
         "model": _model_var(), "model_kilidi": model_kilidi(),
         "ornek_var": bool(yollar.ornek_kodlar()), "kameralar": kameralar, "genel": depo.genel(), "dinlenen": DINLENEN,
-        "is": AKTIF.ozet() if AKTIF else None, "studio": studio_durumu(), "son_kritik": rapor.son_kritik(),
-        "kritikler": rapor.son_kritikler(), "izlemeler": izleme_durumlari(), "en_cok_canli": EN_COK_CANLI,
+        "is": AKTIF.ozet() if AKTIF else None, "studio": studio_durumu(),
+        "izlemeler": izleme_durumlari(), "en_cok_canli": EN_COK_CANLI,
         "studio_kurulu": studio_kurulum.kurulu_studio() is not None,
         "studio_kurulum": studio_kurulum.durum(), "hesap_url": studio_kurulum.HESAP_URL,
         "model_indirme": studio_kurulum.model_durumu(),
@@ -1061,72 +1105,57 @@ def katalog() -> dict:
     import baglanti
     import kamera
     import kurallar
+    from durus_motor import vardiya
 
-    # model kullanılabilir değilse kurallar panelde işaretlenir (exe'de korumalı pakette: doğrulanmış model dosyası)
-    eksik = {} if _model_var() else {k["kod"]: kurallar.MODEL_DOSYASI for k in kurallar.KURALLAR}
     return {
-        "kurallar": [{**k, "model_eksik": eksik[k["kod"]]} if k["kod"] in eksik else k for k in kurallar.KURALLAR],
-        "kategoriler": kurallar.KATEGORILER, "bolge_turleri": kurallar.BOLGE_TURLERI,
-        "hassasiyetler": kurallar.HASSASIYET_ADLARI, "varsayilan_hassasiyet": kurallar.VARSAYILAN_HASSASIYET,
+        "durumlar": kurallar.DURUMLAR, "lamba_rolleri": kurallar.LAMBA_ROLLERI, "ipuclari": kurallar.IPUCLARI,
+        "varsayilan": kurallar.VARSAYILAN, "deneysel": kurallar.DENEYSEL, "gunler": vardiya.GUN_ADLARI,
+        "model": _model_var(), "surum_kipi": kurallar.surum_kipi(str(yollar.PAKET_MODELLER)),
         "markalar": {k: v["ad"] for k, v in kamera.MARKALAR.items()},
-        "baglanti_turleri": baglanti.TURLER, "api": API_UCLARI,
+        "baglanti_turleri": baglanti.TURLER, "durum_kodlari": baglanti.DURUM_KODLARI, "api": API_UCLARI,
     }
 
 
 # ---------------------------------------------------------------- dış sistemler için API (yalnızca okuma)
 
 API_UCLARI = {
-    "/api/v1/ozet": "Olay sayıları, açık ve süren uyarılar, günlük seri (gun | bas, bit)",
-    "/api/v1/olaylar": "Olay listesi (gun | bas, bit, kamera, kategori, kural, durum, duzey, vardiya, ciddi=1: yalnız kritik, sinir)",
-    "/api/v1/olaylar.csv": "Aynı liste CSV olarak (Excel, Power BI)",
-    "/api/v1/olay/<no>": "Tek olay",
-    "/api/v1/rapor": "Kural / kamera / vardiya / bölge kırılımları ve eğilim (gun | bas, bit)",
-    "/api/v1/analitik": "Bir kameranın alev ve duman ısı haritası ve sayıları (kamera, gun | bas, bit)",
-    "/api/v1/kameralar": "Kameralar ve son durumları",
-    "/api/v1/gorevler": "Görevler ve doğrulama durumları",
-    "/api/v1/medya/<yol>": "Olayın klibi ya da karesi (olaydaki klip / kare alanı)",
+    "/api/v1/kameralar": "Makineler: şu anki durum, süresi, bugünkü kullanılabilirlik",
+    "/api/v1/duruslar": "Duruş listesi (gun | bas, bit, kamera, vardiya, etiketsiz=1)",
+    "/api/v1/duruslar.csv": "Aynı liste CSV olarak (Excel, Power BI)",
+    "/api/v1/rapor": "Makine başına kullanılabilirlik, duruşlar, Pareto, OEE (gun | bas, bit, kamera, vardiya)",
+    "/api/v1/parcalar": "Durum parçaları (gun | bas, bit, kamera)",
+    "/api/v1/medya/<yol>": "Parçanın başlangıç karesi (parçadaki kare alanı)",
 }
-CSV_ALANLARI = ("id", "zaman", "kamera", "kamera_ad", "kural", "kural_ad", "kategori", "duzey", "bolge", "vardiya", "onem", "olasilik", "puan",
-                "sure_sn", "durum", "ustlenen", "notlar", "klip", "kare")
+CSV_ALANLARI = ("id", "kamera", "kamera_ad", "durum", "bas", "bit", "sure_sn", "ipucu", "etiket", "etiket_notu")
 
 
 def api_v1(yol: str, q: dict):
     """Dönüş: ("json", veri) | ("csv", metin) | ("dosya", Path) | None."""
-    import depo
     import rapor
 
     uc = yol[len("/api/v1"):].rstrip("/")
     if uc == "":
         return "json", {"uygulama": yollar.UYGULAMA, "surum": yollar.SURUM, "uclar": API_UCLARI}
-    if uc == "/ozet":
-        return "json", rapor.ozet(q)
-    if uc in ("/olaylar", "/olaylar.csv"):
-        d = rapor.olaylar({"sinir": 1000, **q})
-        if uc == "/olaylar":
+    if uc == "/kameralar":
+        return "json", {"kameralar": rapor.kameralar()}
+    if uc in ("/duruslar", "/duruslar.csv"):
+        d = rapor.duruslar({"sinir": 5000, **q})
+        if uc == "/duruslar":
             return "json", d
         tampon = io.StringIO()
         yaz = csv.writer(tampon, delimiter=";", lineterminator="\n")
         yaz.writerow(CSV_ALANLARI)
-        for o in d["olaylar"]:
+        for o in d["duruslar"]:
             yaz.writerow(["" if o.get(a) is None else o[a] for a in CSV_ALANLARI])
         return "csv", tampon.getvalue()
-    if uc.startswith("/olay/"):
-        try:
-            o = depo.sor("SELECT * FROM olay WHERE id = ?", int(uc[len("/olay/"):]))
-        except ValueError:
-            o = []
-        return ("json", o[0]) if o else None
     if uc == "/rapor":
         return "json", rapor.rapor(q)
-    if uc == "/analitik":
-        return "json", rapor.analitik(q)
-    if uc == "/kameralar":
-        return "json", {"kameralar": rapor.kameralar()}
-    if uc == "/gorevler":
-        return "json", {"gorevler": rapor.gorevler()}
+    if uc == "/parcalar":
+        bas, bit = rapor.aralik(q)
+        return "json", {"parcalar": rapor.parcalar(bas, bit, q.get("kamera") or None)}
     if uc.startswith("/medya/"):
         hedef = (yollar.CIKTI / uc[len("/medya/"):]).resolve()
-        if yollar.CIKTI.resolve() in hedef.parents and hedef.suffix.lower() in (".mp4", ".jpg"):
+        if yollar.CIKTI.resolve() in hedef.parents and hedef.suffix.lower() == ".jpg":
             return "dosya", hedef
     return None
 
@@ -1184,7 +1213,7 @@ class Istek(BaseHTTPRequestHandler):
         if r[0] == "json":
             return self._json(r[1])
         if r[0] == "csv":
-            return self._gonder(200, ("\ufeff" + r[1]).encode("utf-8"), "text/csv; charset=utf-8", {"Content-Disposition": 'attachment; filename="olaylar.csv"'})
+            return self._gonder(200, ("\ufeff" + r[1]).encode("utf-8"), "text/csv; charset=utf-8", {"Content-Disposition": 'attachment; filename="duruslar.csv"'})
         return self._dosya(r[1])
 
     def _gonder(self, kod: int, govde: bytes, tur: str, ek: dict | None = None):
@@ -1290,7 +1319,6 @@ class Istek(BaseHTTPRequestHandler):
             return self._json({"hata": f"Beklenmeyen hata: {e}"}, 500)
 
     def _get(self, yol: str, q: dict):
-        import depo
         import rapor
 
         if yol in ("/", "/index.html"):
@@ -1305,26 +1333,20 @@ class Istek(BaseHTTPRequestHandler):
             return self._json(durum())
         if yol == "/api/katalog":
             return self._json(katalog())
-        if yol == "/api/ozet":
-            return self._json(rapor.ozet(q))
-        if yol == "/api/olaylar":
-            return self._json(rapor.olaylar(q))
-        if yol == "/api/analitik":
-            return self._json(rapor.analitik(q))
+        if yol == "/api/duruslar":
+            return self._json(rapor.duruslar(q))
         if yol == "/api/rapor":
             return self._json(rapor.rapor(q))
-        if yol == "/api/gorevler":
-            return self._json({"gorevler": rapor.gorevler()})
+        if yol == "/api/cizelge":
+            if not KOD_RE.match(q.get("kamera", "")):
+                return self._json({"hata": "Kamera seçilmedi."}, 400)
+            return self._json(rapor.zaman_cizelgesi(q["kamera"], dt.date.fromisoformat(q.get("gun") or dt.date.today().isoformat())))
         if yol == "/api/rapor.xlsx":
-            return self._dosya(rapor.excel())
-        if yol.startswith("/api/olay/"):
-            try:
-                o = depo.sor("SELECT * FROM olay WHERE id = ?", int(yol[len("/api/olay/"):]))
-            except ValueError:
-                o = []
-            if not o:
-                return self._json({"hata": "Olay bulunamadı."}, 404)
-            return self._json(o[0])
+            return self._dosya(rapor.excel(q))
+        if yol.startswith("/api/canli/"):  # kalibrasyon ekranı: motorun son ölçtüğü lamba ve hareket düzeyleri
+            import kuyruk
+
+            return self._json(kuyruk.CANLI.get(yol[len("/api/canli/"):]) or {})
         if yol.startswith("/api/ayar/"):
             kod = yol[len("/api/ayar/"):]
             if not KOD_RE.match(kod) or not ayar_yolu(kod).exists():
@@ -1445,56 +1467,44 @@ class Istek(BaseHTTPRequestHandler):
                 AKTIF.dur.set()
                 print(f"Durdurma istendi: {AKTIF.baslik}", flush=True)
             return self._json({"tamam": True})
-        elif yol == "/api/olay/durum":
-            durum_ = str(g.get("durum", ""))
-            if durum_ not in ("acik", "ustlenildi", "cozuldu", "yanlis"):
-                return self._json({"hata": "Bilinmeyen durum."}, 400)
-            kimlikler = [int(x) for x in (g.get("idler") or [g.get("id")]) if x is not None]
-            for kimlik in kimlikler:
-                depo.yaz("UPDATE olay SET durum = ?, ustlenen = COALESCE(?, ustlenen), notlar = COALESCE(?, notlar), durum_zamani = ? WHERE id = ?",
-                         durum_, (str(g["ustlenen"])[:80] if g.get("ustlenen") else None), (str(g["not"])[:2000] if g.get("not") is not None else None),
-                         depo.simdi(), kimlik)
+        elif yol == "/api/durus/etiket":  # duruşlara neden etiketi (boş: etiketi kaldır)
+            import rapor
+
+            idler = [int(x) for x in (g.get("idler") or [g.get("id")]) if x is not None]
+            etiket = str(g["etiket"]).strip()[:60] if g.get("etiket") else None
+            n = rapor.etiketle(idler, etiket, g.get("not"))
+            return self._json({"tamam": True, "n": n})
+        elif yol == "/api/kalite":
+            import rapor
+
+            kod = self._kod(g)
+            rapor.kalite_yaz(kod, str(g.get("tarih") or dt.date.today().isoformat())[:10], str(g.get("vardiya") or "")[:30],
+                             g.get("toplam"), g.get("hatali"))
             return self._json({"tamam": True})
-        elif yol == "/api/gorev":
-            baslik = str(g.get("baslik", "")).strip()[:200]
-            if not baslik:
-                return self._json({"hata": "Görevin başlığı yazılmamış."}, 400)
-            durum_ = str(g.get("durum", "acik"))
-            if durum_ not in ("acik", "suruyor", "kapandi"):
-                return self._json({"hata": "Bilinmeyen durum."}, 400)
-            alan = {"baslik": baslik, "aciklama": str(g.get("aciklama") or "")[:4000], "sorumlu": str(g.get("sorumlu") or "")[:80],
-                    "son_tarih": (str(g["son_tarih"])[:10] if g.get("son_tarih") else None), "durum": durum_,
-                    "kamera": g.get("kamera") or None, "kural": g.get("kural") or None, "bolge": g.get("bolge") or None}
-            if g.get("id"):
-                kimlik = int(g["id"])
-                eski = depo.sor("SELECT durum, kapanma FROM gorev WHERE id = ?", kimlik)
-                if not eski:
-                    return self._json({"hata": "Görev bulunamadı."}, 404)
-                kapanma = eski[0]["kapanma"] if durum_ == "kapandi" and eski[0]["durum"] == "kapandi" else (depo.simdi() if durum_ == "kapandi" else None)
-                depo.yaz("UPDATE gorev SET baslik=?, aciklama=?, sorumlu=?, son_tarih=?, durum=?, kamera=?, kural=?, bolge=?, kapanma=? WHERE id=?",
-                         *alan.values(), kapanma, kimlik)
-            else:
-                kimlik = depo.ekle("gorev", {**alan, "olusturma": depo.simdi(), "kapanma": depo.simdi() if durum_ == "kapandi" else None})
-            for o in g.get("olaylar") or []:
-                depo.yaz("INSERT OR IGNORE INTO gorev_olay (gorev, olay) VALUES (?, ?)", kimlik, int(o))
-                depo.yaz("UPDATE olay SET durum = 'ustlenildi', ustlenen = COALESCE(NULLIF(?, ''), ustlenen), durum_zamani = ? WHERE id = ? AND durum = 'acik'",
-                         alan["sorumlu"], depo.simdi(), int(o))
-            return self._json({"tamam": True, "id": kimlik})
-        elif yol == "/api/gorev/sil":
-            depo.yaz("DELETE FROM gorev_olay WHERE gorev = ?", int(g.get("id", 0)))
-            depo.yaz("DELETE FROM gorev WHERE id = ?", int(g.get("id", 0)))
-            return self._json({"tamam": True})
+        elif yol == "/api/kalibre":
+            kod = self._kod(g)
+            if not ayar_yolu(kod).exists():
+                return self._json({"hata": f"Ayar bulunamadı: {kod}"}, 404)
+            tur = "lamba" if g.get("tur") == "lamba" else "hareket"
+            sifre = str(g["sifre"]) if g.get("sifre") is not None else None
+            yanik = [str(x) for x in (g.get("yanik") or [])]
+            try:
+                an = max(0.0, float(g.get("an") or 0))
+            except (TypeError, ValueError):
+                an = 0.0
+            ad = ayar_oku(kod).get("ad", kod)
+            ok, m = is_baslat("kalibrasyon", f"{'Lamba' if tur == 'lamba' else 'Hareket'} kalibrasyonu · {ad}", is_kalibre, kod, tur, yanik, an, sifre)
         elif yol == "/api/genel":
             yeni = {}
             if isinstance(g.get("tesis"), str):
                 yeni["tesis"] = g["tesis"].strip()[:80] or "Tesis"
-            if isinstance(g.get("vardiyalar"), list):
-                vs = []
-                for v in g["vardiyalar"][:6]:
-                    if re.match(r"^\d\d:\d\d$", str(v.get("bas", ""))) and re.match(r"^\d\d:\d\d$", str(v.get("bit", ""))) and str(v.get("ad", "")).strip():
-                        vs.append({"ad": str(v["ad"]).strip()[:30], "bas": v["bas"], "bit": v["bit"]})
-                if vs:
-                    yeni["vardiyalar"] = vs
+            if isinstance(g.get("vardiya_plani"), dict):
+                yeni["vardiya_plani"] = vardiya_plani_temizle(g["vardiya_plani"])
+            if isinstance(g.get("nedenler"), list):
+                nedenler = list(dict.fromkeys(str(x).strip()[:60] for x in g["nedenler"] if str(x).strip()))[:40]
+                if not nedenler:
+                    return self._json({"hata": "Nedenler listesi boş olamaz."}, 400)
+                yeni["nedenler"] = nedenler
             if isinstance(g.get("baglantilar"), list):
                 import baglanti
 
@@ -1549,7 +1559,7 @@ class Istek(BaseHTTPRequestHandler):
             if izleme_calisiyor(kod):
                 return self._json({"hata": "Bu kamera canlı izleniyor. Önce izlemeyi durdurun."}, 409)
             izleme_istenmez(kod)
-            if kod not in yollar.ornek_kodlar():  # örnek kameranın ayarı kalır; olayları ve klipleri silinir
+            if kod not in yollar.ornek_kodlar():  # örnek kameranın ayarı kalır; kayıtları ve kareleri silinir
                 ayar_yolu(kod).unlink(missing_ok=True)
                 (yollar.AYAR / f"_kare_{kod}.jpg").unlink(missing_ok=True)
             depo.kamera_sil(kod)
@@ -1569,14 +1579,14 @@ class Istek(BaseHTTPRequestHandler):
             return self._json({"hata": "Bilinmeyen istek."}, 404)
         if not ok:
             return self._json({"hata": m}, 409)
-        if yol in ("/api/is/test", "/api/is/video") and AKTIF is not None:
+        if yol in ("/api/is/test", "/api/is/video", "/api/kalibre") and AKTIF is not None:
             AKTIF.kod = kod
         return self._json({"tamam": True, "is": AKTIF.ozet() if AKTIF else None})
 
 
 def kapanis_temizligi(is_bekle_sn: float = 20.0) -> None:
     """Program kapanırken: süren tek seferlik işi ve bütün canlı izlemeleri birlikte durdurur, (tek bir sınırlı süre) bitmelerini
-    bekler; her iş sahnesini durdurup kuyruğun son kayıtlarını alabilsin ve açık olayları kapatabilsin. Sonra arkada kalan
+    bekler; her iş sahnesini durdurup kuyruğun son kayıtlarını alabilsin ve açık parçaları kapatabilsin. Sonra arkada kalan
     arayüzsüz Studio süreçlerini birlikte kapatır. İlk andan itibaren yeni iş, yeni izleme ya da izleme isteği kabul edilmez
     (beklenirken sunucu istekleri yanıtlamayı sürdürebilir). İzlenmesi istenen kameralar listede kalır: program yeniden açılınca
     kendiliğinden başlar."""
@@ -1637,7 +1647,7 @@ def isin() -> None:
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(prog=yollar.UYGULAMA, description="Yangın ve duman kamera alarmı: yerel sunucu")
+    ap = argparse.ArgumentParser(prog=yollar.UYGULAMA, description="Duruş Kamera: makine çalışıyor mu, duruyor mu; yerel sunucu")
     ap.add_argument("--port", type=int, default=VARSAYILAN_PORT)
     ap.add_argument("--tarayici-yok", action="store_true", help="tarayıcıyı açma")
     a = ap.parse_args()
@@ -1702,6 +1712,9 @@ def main() -> None:
     threading.Thread(target=kuyruk.surekli, args=(kuyruk_dur, _bildir), name="kuyruk", daemon=True).start()
     # izlenmesi istenen kameralar açılışta kendiliğinden başlar; başlayamayan ya da hatayla biten yeniden denenir
     threading.Thread(target=izleme_dongusu, args=(kuyruk_dur,), name="izleme-plani", daemon=True).start()
+    import baglanti
+
+    threading.Thread(target=baglanti.ozet_dongusu, args=(kuyruk_dur,), name="ozet", daemon=True).start()
     splash_kapat()
     if not a.tarayici_yok:
         threading.Timer(0.8, lambda: webbrowser.open(url)).start()

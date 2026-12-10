@@ -27,15 +27,19 @@
 #endif
 ; studio_kurulum.py ile aynı olmalı
 #define StudioUrl "https://studio-desktop-application.s3.eu-central-1.amazonaws.com/AugeLab%20Ai%20Studio.exe"
-#define StudioSha256 "cec1e2613620c57fa51c853fc2b6148bc90f978eaf76e351b4b0b0f393681bd8"
+#define StudioSha256 "f48d77d485987ed2fa94c56f2d027ee4d4e3dd1e776a742b034ddd20aa859b48"
 #define VcUrl "https://aka.ms/vs/17/release/vc_redist.x64.exe"
 #define HesapUrl "https://account.augelab.com/"
-#define StudioExe "AugeLab AI Studio.exe"
+#define StudioExe "augelab-studio-desktop.exe"
+#define StudioExeOld "AugeLab AI Studio.exe"
+#define StudioExeBrowser "AugeLab AI Studio (Browser).exe"
 ; Algılama modeli: studio_kurulum.py (MODEL_*) ile aynı olmalı. Drive kimliği tek yerde: ModelDriveKimligi.
-#define ModelAdi "yangin-duman-512.onnx.isgm"
-#define ModelBoyut "209948213"
-#define ModelSha256 "e255740b5e76f453ab3fd48fbbb8d0d05cd5671f69a7f110568c65770745e2b0"
-#define ModelDriveKimligi "16zSP5DZjS6Y15EK-BHCCZWY5cHEYfih3"
+; TODO: model paketi Drive'a yüklenince boyut, SHA-256 ve kimlik yazılacak (studio_kurulum.py ile aynı). Yer tutucu
+; varken model sayfası indirmeyi atlar ve paketin henüz yayımlanmadığını söyler.
+#define ModelAdi "durus-kisi.onnx.isgm"
+#define ModelBoyut "0"
+#define ModelSha256 "TODO"
+#define ModelDriveKimligi "TODO"
 #define ModelUrl "https://drive.usercontent.google.com/download?id=" + ModelDriveKimligi + "&export=download&confirm=t"
 #if Kip == "community"
   #define ModelGerekli "True"
@@ -114,7 +118,7 @@ end;
 
 function StudioTamMi(Klasor: String): Boolean;
 begin
-  Result := FileExists(Klasor + '\{#StudioExe}') and FileExists(Klasor + '\Python\python.exe');
+  Result := (FileExists(Klasor + '\{#StudioExe}') or FileExists(Klasor + '\{#StudioExeOld}')) and FileExists(Klasor + '\Python\python.exe');
 end;
 
 { Studio'nun yeri: varsayılan klasör, yoksa Windows'un "Yüklü uygulamalar" kaydındaki InstallLocation. }
@@ -173,7 +177,7 @@ begin
   { Resmî kurucu bitince Studio'yu kendiliğinden açarsa kapatılır: Duruş Kamera Studio'yu arayüzsüz kullanır. }
   for I := 1 to 8 do begin
     Sleep(1000);
-    Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM "{#StudioExe}" /T', '', SW_HIDE, ewWaitUntilTerminated, Kod);
+    Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM "{#StudioExe}" /IM "{#StudioExeOld}" /IM "{#StudioExeBrowser}" /T', '', SW_HIDE, ewWaitUntilTerminated, Kod);
   end;
 end;
 

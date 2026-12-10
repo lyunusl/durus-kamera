@@ -340,15 +340,15 @@ cihaz_durumu["ters"] = True
 ters = onvif.Cihaz("127.0.0.1", PORT, KULLANICI, SIFRE).profiller()
 denetle("cihaz profilleri ters sırayla bildirince kanal numaraları ve liste sırası değişmez", duz == ters and [x["kanal"] for x in ters] == [1, 1, 2, 2])
 cihaz_durumu["ters"] = False
-taban = {"kod": "nvr", "ad": "Kayıt cihazı", "kurallar": [{"kod": "alev"}], "bolgeler": [{"ad": "x", "tur": "kritik", "poly": [[0, 0], [1, 0], [1, 1]]}],
+taban = {"kod": "nvr", "ad": "Kayıt cihazı", "durus": {"debounce_sn": 8}, "lambalar": [{"id": "l1", "rol": "kirmizi", "poly": [[0, 0], [1, 0], [1, 1]]}],
          "kamera": {"tur": "onvif", "ip": "127.0.0.1", "port": PORT, "kullanici": KULLANICI, "akis": "alt", "sifre": SIFRE}}
 uygulama.kameralari_olustur(uygulama.kanal_ayarlari(taban, [1, 2], duz))
 k1, k2 = uygulama.ayar_oku("nvr-k1"), uygulama.ayar_oku("nvr-k2")
 denetle("toplu kayıt her kanalın profil ve kaynak belirtecini yazar",
         (k1["kamera"]["profil"], k1["kamera"]["kaynak"], k2["kamera"]["profil"], k2["kamera"]["kaynak"]) == ("Profile_102", "VideoSource_1", "Profile_202", "VideoSource_2"))
-denetle("toplu kayıtta şifre yazılmaz, bölgeler boş başlar, kurallar kopyalanır",
+denetle("toplu kayıtta şifre yazılmaz, lamba ve hareket bölgeleri boş başlar, duruş ayarları kopyalanır",
         SIFRE not in (uygulama.ayar_yolu("nvr-k1").read_text(encoding="utf-8") + uygulama.ayar_yolu("nvr-k2").read_text(encoding="utf-8"))
-        and k2["bolgeler"] == [] and k2["kurallar"] == [{"kod": "alev"}] and k2["ad"] == "Kayıt cihazı · Kanal 2")
+        and k2["lambalar"] == [] and k2["hareket"] == [] and k2["durus"] == {"debounce_sn": 8} and k2["ad"] == "Kayıt cihazı · Kanal 2")
 yol = lambda ayar: kamera.kaynak(ayar, SIFRE)[0].split("8554", 1)[1]  # noqa: E731
 denetle("kayıtlı kamera kendi kanalına bağlanır", (yol(k1), yol(k2)) == ("/Streaming/Channels/102?transportmode=unicast", "/Streaming/Channels/202"))
 cihaz_durumu["ters"] = True

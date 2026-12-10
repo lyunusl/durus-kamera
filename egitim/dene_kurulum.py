@@ -185,7 +185,7 @@ class StudioKurulumTesti(unittest.TestCase):
         kurulum.studio_calisiyor.return_value = True
         with patch.object(kurulum.subprocess, "run") as calistir:
             self.assertEqual(kurulum.kur(self.is_), {"kurulu": True})
-        self.assertEqual(calistir.call_args.args[0][:3], ["taskkill", "/IM", kurulum.EXE])
+        self.assertEqual(calistir.call_args.args[0], ["taskkill", "/IM", kurulum.EXE, "/IM", kurulum.EXE_ESKI, "/IM", kurulum.EXE_TARAYICI, "/T"])
 
     def test_lisans_kodu_arayuzsuz_kaydedilir_ve_saklanmaz(self):
         self._studio_olustur()
@@ -227,6 +227,8 @@ class StudioKurulumTesti(unittest.TestCase):
         self.assertEqual(tanim["VcUrl"], kurulum.VC_URL)
         self.assertEqual(tanim["HesapUrl"], kurulum.HESAP_URL)
         self.assertEqual(tanim["StudioExe"], kurulum.EXE)
+        self.assertEqual(tanim["StudioExeOld"], kurulum.EXE_ESKI)
+        self.assertEqual(tanim["StudioExeBrowser"], kurulum.EXE_TARAYICI)
 
     def test_durum_paneli_icin(self):
         d = kurulum.durum()
@@ -255,8 +257,16 @@ class ModelSozlesmesiTesti(unittest.TestCase):
         self.assertEqual(url, kurulum.MODEL_URL)
         self.assertEqual(kurulum.MODEL_URL, "https://drive.usercontent.google.com/download?id="
                          f"{kurulum.MODEL_DRIVE_KIMLIGI}&export=download&confirm=t")
-        self.assertEqual(iss.count(f'"{kurulum.MODEL_DRIVE_KIMLIGI}"'), 1)  # kimlik .iss'te tek yerde
-        self.assertRegex(kurulum.MODEL_SHA256, r"^[0-9a-f]{64}$")
+        if kurulum.model_yayimlandi():
+            self.assertEqual(iss.count(f'"{kurulum.MODEL_DRIVE_KIMLIGI}"'), 1)  # kimlik .iss'te tek yerde
+            self.assertRegex(kurulum.MODEL_SHA256, r"^[0-9a-f]{64}$")
+        else:  # TODO yer tutucusu: paket henüz yayımlanmadı; ikisi de yer tutucu olmalı
+            self.assertEqual((kurulum.MODEL_SHA256, kurulum.MODEL_DRIVE_KIMLIGI, kurulum.MODEL_BOYUT), ("TODO", "TODO", 0))
+
+    def test_yer_tutucuyla_indirme_anlasilir_hata_verir(self):
+        with patch.object(kurulum, "MODEL_SHA256", "TODO"), patch.object(kurulum, "MODEL_DRIVE_KIMLIGI", "TODO"):
+            with self.assertRaisesRegex(SystemExit, "henüz yayımlanmadı"):
+                kurulum.model_indir()
 
     def test_sabitler_yerel_model_dosyasina_uyar(self):
         dosyalar = sorted((KOK / "kurulum" / "community-modeller").glob("*.isgm"))
@@ -324,6 +334,7 @@ class ModelIndirmeTesti(unittest.TestCase):
         self.enterContext(patch.object(kurulum, "MODEL_URL", self.sunucu.url))
         self.enterContext(patch.object(kurulum, "MODEL_BOYUT", len(self.icerik)))
         self.enterContext(patch.object(kurulum, "MODEL_SHA256", hashlib.sha256(self.icerik).hexdigest()))
+        self.enterContext(patch.object(kurulum, "MODEL_DRIVE_KIMLIGI", "sinama"))
         kurulum.MODEL_DURUM.update(asama="bos", indirilen=0, toplam=0, hata="")
         self.hedef = self.klasor / kurulum.MODEL_ADI
 

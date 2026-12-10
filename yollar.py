@@ -30,8 +30,8 @@ def _veri() -> Path:
 VERI = _veri()
 AYAR = VERI / "ayar"          # kamera başına <kod>.json ve bölge çizme karesi _kare_<kod>.jpg
 VIDEOLAR = VERI / "videolar"  # video dosyaları (örnekler ve kullanıcının koydukları)
-CIKTI = VERI / "cikti"        # klipler, olay kareleri, kameraların son karesi
-VT = VERI / "yangin.db"
+CIKTI = VERI / "cikti"        # durum parçalarının kareleri, kameraların son karesi, Excel raporu
+VT = VERI / "durus.db"
 GENEL_AYAR = VERI / "genel.json"
 
 WEB = KAYNAK / "web"
@@ -42,15 +42,12 @@ MOTOR = KAYNAK / "motor"                                    # AugeLab Studio'ya 
 # oraya konur ve motora yalnızca SHA-256 ile doğrulanmışsa girer (studio_kurulum.motor_modelleri). Kaynak koddan ikisi aynıdır.
 PAKET_MODELLER = MOTOR / "modeller"
 MODELLER = VERI / "modeller" if DONDURULMUS else PAKET_MODELLER
-MODEL = MODELLER / "yangin-duman-512.onnx"                  # alev ve duman tespiti
+MODEL = MODELLER / "durus-kisi.onnx"                        # COCO YOLO11: kişi tespiti (operatör, kişi gizleme)
 
-# Örnek videolar (ornekler/videolar/<kod>.mp4). Ayarı ornekler/ayar/<kod>.json dosyasından okunur; dosya yoksa buradaki
-# ad ile, bölgesiz ve varsayılan kurallarla kurulur. Kodlar videolar gelmeden de örneklere ayrılmıştır.
+# Örnek videolar (ornekler/videolar/<kod>.mp4; egitim/sentetik_video.py üretir, depoya konmaz). Ayarı
+# ornekler/ayar/<kod>.json dosyasından okunur; dosya yoksa buradaki ad ile, bölgesiz kurulur.
 ORNEK_ADLARI = {
-    "depo": "Depo · Koridor",
-    "duman": "Hol · Duman",
-    "acik": "Açık saha · Palet",
-    "gece": "Atölye · Gece",
+    "atolye": "Torna 1 (örnek)",
 }
 
 
@@ -69,8 +66,12 @@ def ornek_ayari(kod: str) -> dict:
     if not isinstance(ayar, dict):
         ayar = {}
     ayar.setdefault("ad", ORNEK_ADLARI[kod])
-    ayar.setdefault("bolgeler", [])
-    ayar.update(kod=kod, kamera={"tur": "dosya", "yol": f"videolar/{kod}.mp4"})
+    for alan in ("lambalar", "hareket"):
+        ayar.setdefault(alan, [])
+    kamera = {"tur": "dosya", "yol": f"videolar/{kod}.mp4"}
+    if (ayar.get("kamera") or {}).get("baslangic"):
+        kamera["baslangic"] = ayar["kamera"]["baslangic"]
+    ayar.update(kod=kod, kamera=kamera)
     return ayar
 
 

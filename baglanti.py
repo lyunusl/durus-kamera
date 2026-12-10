@@ -1,27 +1,30 @@
-"""Dış bağlantılar: yeni olayları kullanıcının tanımladığı sistemlere iletir.
+"""Dış bağlantılar: makinenin durum değişimlerini ve düzenli özeti kullanıcının tanımladığı sistemlere iletir.
 
 genel.json içinde "baglantilar" listesi; her bağlantının türü ve süzgeçleri vardır:
 
-  {"ad": "...", "tur": "...", "acik": true, "en_az_puan": 9, "yalniz_ciddi": false,
-   "kameralar": ["depo1"], "kategoriler": ["alev"], "kurallar": ["alev_duman"], ...türe özel alanlar}
-  (yalniz_ciddi: yalnızca düzeyi kritik olan olaylar)
+  {"ad": "...", "tur": "...", "acik": true, "kameralar": ["torna1"], "durumlar": ["ARIZA", "DURUYOR"],
+   "durum_degisimi": true, "ozet_dk": 0, ...türe özel alanlar}
+  durumlar: yalnızca bu durumlara geçişler iletilir (boş: hepsi) · ozet_dk: kaç dakikada bir özet (0: özet yok)
 
 Türler ve alanları:
-  webhook   adres, basliklar? ({"Ad": "değer"})                olayın tamamı JSON olarak POST edilir
-  slack     adres (gelen webhook)                                kısa metin
-  teams     adres (gelen webhook)                                kısa metin
-  mqtt      sunucu, port (1883), konu, qos (0|1), kalici?,       olayın tamamı JSON olarak yayımlanır
+  webhook   adres, basliklar? ({"Ad": "değer"})          durum değişimi ve özet JSON olarak POST edilir
+  slack     adres (gelen webhook)                          kısa metin
+  teams     adres (gelen webhook)                          kısa metin
+  mqtt      sunucu, port (1883), konu, qos (0|1), kalici?, durum değişimi <konu>/<kamera>/durum, özet <konu>/ozet
             kullanici?, sifre_degiskeni?
-  modbus    sunucu, port (502), birim (1), hedef ("bobin"|"yazmac"), adres, deger (1), darbe_sn (0 = açık bırak)
-            Modbus TCP ile PLC'ye yazar: bobin (işlev 5) ya da tutma yazmacı (işlev 6)
-  opcua     adres (opc.tcp://...), dugum ("ns=2;s=Alarm"), deger (true), darbe_sn, kullanici?, sifre_degiskeni?
+  modbus    sunucu, port (502), birim (1), hedef ("yazmac"|"bobin"), adres
+            yazmac: makinenin durum kodu adres + makine sırasına yazılır (işlev 6); özet açıksa ozet_adres + sıraya
+                    bugünkü kullanılabilirlik ‰ (binde) yazılır
+            bobin:  makine "durumlar"dan birindeyse 1, değilse 0 (işlev 5), adres + makine sırası
+            Makine sırası: "kameralar" listesindeki sıra (liste boşsa kodların alfabetik sırası).
+  opcua     adres (opc.tcp://...), dugum ("ns=2;s=Durum"), kullanici?, sifre_degiskeni?   durum kodu yazılır
   eposta    sunucu, port (587), tls (true), gonderen, alicilar [..], kullanici?, sifre_degiskeni?
 
+Durum kodları (Modbus/OPC UA): 0 bilinmiyor, 1 çalışıyor, 2 bekliyor, 3 arıza, 4 duruyor, 5 kapalı.
 Şifreler ayar dosyasına YAZILMAZ: "sifre_degiskeni" alanında adı verilen ortam değişkeninden okunur.
-Görüntü gönderilmez; yalnızca olayın metin bilgileri gider. Veri yalnızca kullanıcının yazdığı adreslere gider.
-
-ÖNEMLİ: çıkışlar, panel olayı AugeLab Studio'dan aldığında tetiklenir (kuralın süresi + bir-iki saniye). Bu çıkışlar ikaz
-lambası, siren, kayıt ve bildirim içindir; onaylı yangın algılama sisteminin ya da emniyet durdurmasının yerine KULLANILAMAZ.
+Görüntü gönderilmez; yalnızca metin bilgileri gider. Veri yalnızca kullanıcının yazdığı adreslere gider.
+Çıkışlar, panel durum değişimini AugeLab Studio'dan aldığında tetiklenir (debounce süresi + bir-iki saniye sonra); bu
+çıkışlar bilgi ve kayıt içindir, makine emniyet devresi olarak KULLANILAMAZ.
 """
 from __future__ import annotations
 
@@ -30,6 +33,7 @@ import os
 import socket
 import struct
 import threading
+import time
 import urllib.request
 
 import depo
@@ -38,11 +42,11 @@ TURLER = {
     "webhook": "Webhook (JSON)", "slack": "Slack", "teams": "Microsoft Teams", "mqtt": "MQTT", "modbus": "Modbus TCP (PLC)",
     "opcua": "OPC UA (PLC / SCADA)", "eposta": "E-posta (SMTP)",
 }
-ALANLAR = ("id", "zaman", "kamera", "kamera_ad", "kural", "kural_ad", "kategori", "duzey", "bolge", "onem", "olasilik", "puan", "ciddi",
-           "sure_sn", "aciklama", "klip", "kare")
-ORNEK_OLAY = {"id": 0, "zaman": "2026-01-01T12:00:00", "kamera": "deneme", "kamera_ad": "Deneme kamerası", "kural": "alev",
-              "kural_ad": "Alev algılandı", "kategori": "alev", "duzey": "kritik", "bolge": "Kazan dairesi", "onem": 5, "olasilik": 3, "puan": 15,
-              "ciddi": 1, "sure_sn": 4.0, "aciklama": "Bu bir deneme iletisidir.", "klip": None, "kare": None}
+DURUM_KODLARI = {"BILINMIYOR": 0, "CALISIYOR": 1, "BEKLIYOR": 2, "ARIZA": 3, "DURUYOR": 4, "KAPALI": 5}
+DURUM_ADLARI = {"BILINMIYOR": "Bilinmiyor", "CALISIYOR": "Çalışıyor", "BEKLIYOR": "Bekliyor", "ARIZA": "Arıza", "DURUYOR": "Duruyor",
+                "KAPALI": "Kapalı"}
+ORNEK_DEGISIM = {"kamera": "deneme", "kamera_ad": "Deneme makinesi", "durum": "ARIZA", "neden": "kirmizi_isik", "ipucu": "arıza ışığı",
+                 "bas": "2026-01-01T12:00:00", "kimlik": "deneme"}
 
 
 def _sifre(b: dict) -> str | None:
@@ -50,14 +54,24 @@ def _sifre(b: dict) -> str | None:
     return os.environ.get(ad) if ad else None
 
 
-def metin(o: dict) -> str:
-    yer = f"{o['kamera_ad']}" + (f" · {o['bolge']}" if o.get("bolge") else "")
-    return (f"{'KRİTİK · ' if o['ciddi'] else ''}{o['kural_ad']} — {yer}\n"
-            f"{o['zaman'].replace('T', ' ')} · risk puanı {o['puan']}/25 · {o['sure_sn']:g} sn\n{o.get('aciklama') or ''}")
+def degisim_yuku(p: dict) -> dict:
+    return {"tur": "durum", "kamera": p["kamera"], "kamera_ad": p.get("kamera_ad") or p["kamera"], "durum": p["durum"],
+            "durum_ad": DURUM_ADLARI.get(p["durum"], p["durum"]), "durum_kodu": DURUM_KODLARI.get(p["durum"], 0),
+            "ipucu": p.get("ipucu"), "zaman": p["bas"]}
 
 
-def yuk(o: dict) -> dict:
-    return {"olay": {a: o.get(a) for a in ALANLAR}}
+def degisim_metni(p: dict) -> str:
+    return f"{p.get('kamera_ad') or p['kamera']}: {DURUM_ADLARI.get(p['durum'], p['durum'])}" + (f" ({p['ipucu']})" if p.get("ipucu") else "") + \
+        f" · {p['bas'].replace('T', ' ')}"
+
+
+def ozet_metni(oz: dict) -> str:
+    satirlar = [f"Duruş Kamera özeti · {oz['zaman'].replace('T', ' ')}"]
+    for m in oz["makineler"]:
+        a = m.get("kullanilabilirlik")
+        satirlar.append(f"{m['ad']}: {DURUM_ADLARI.get(m.get('durum') or '', '–')} · bugün kullanılabilirlik "
+                        f"{'–' if a is None else f'%{100 * a:.0f}'} · {m.get('durus_sayisi', 0)} duruş")
+    return "\n".join(satirlar)
 
 
 # ---------------------------------------------------------------- HTTP
@@ -118,9 +132,21 @@ def mqtt_yayimla(sunucu: str, port: int, konu: str, ileti: bytes, qos: int = 0, 
         qos = 1 if int(qos) == 1 else 0
         govde = _mqtt_dizi(konu.encode()) + (struct.pack("!H", 1) if qos else b"") + ileti
         s.sendall(bytes([0x30 | (qos << 1) | (1 if kalici else 0)]) + _mqtt_uzunluk(len(govde)) + govde)
-        if qos:
-            onay = _oku(s, 4)
-            if onay[0] != 0x40:
+        if qos:  # PUBACK beklenir; araya giren başka paketler (bazı sunucular saklı iletiyi geri yollar) atlanır
+            for _ in range(16):
+                tur = _oku(s, 1)[0]
+                uzunluk, carpan = 0, 1
+                while True:
+                    b = _oku(s, 1)[0]
+                    uzunluk += (b & 0x7F) * carpan
+                    carpan *= 128
+                    if not b & 0x80:
+                        break
+                if uzunluk:
+                    _oku(s, uzunluk)
+                if tur == 0x40:
+                    break
+            else:
                 raise ConnectionError("MQTT sunucusu iletiyi onaylamadı")
         s.sendall(bytes([0xE0, 0x00]))
 
@@ -208,59 +234,74 @@ def eposta_gonder(b: dict, konu: str, govde: str) -> None:
 # ---------------------------------------------------------------- gönderim
 
 
-def _darbe(b: dict, kapat) -> None:
-    """Çıkış `darbe_sn` saniye sonra kapatılır (0 ise açık kalır; PLC tarafında sıfırlanır)."""
-    try:
-        sn = float(b.get("darbe_sn") or 0)
-    except (TypeError, ValueError):
-        sn = 0
-    if sn > 0:
-        z = threading.Timer(sn, lambda: _sessiz(kapat))
-        z.daemon = True
-        z.start()
+def _sira(b: dict, kamera: str) -> int:
+    liste = b.get("kameralar") or _kamera_kodlari()
+    return liste.index(kamera) if kamera in liste else -1
 
 
-def _sessiz(fn) -> None:
-    try:
-        fn()
-    except Exception:
-        pass
+def _kamera_kodlari() -> list[str]:
+    import yollar
+
+    return sorted(y.stem for y in yollar.AYAR.glob("*.json") if not y.stem.startswith("_"))
 
 
-def ilet(b: dict, o: dict) -> None:
-    """Bir olayı bir bağlantıya iletir; başarısızsa hata fırlatır."""
+def ilet_degisim(b: dict, p: dict) -> None:
+    """Bir durum değişimini bir bağlantıya iletir; başarısızsa hata fırlatır."""
     tur = b.get("tur", "webhook")
     if tur in ("slack", "teams"):
-        _http(b.get("adres", ""), {"text": metin(o)})
+        _http(b.get("adres", ""), {"text": degisim_metni(p)})
     elif tur == "webhook":
-        _http(b.get("adres", ""), yuk(o), b.get("basliklar") if isinstance(b.get("basliklar"), dict) else None)
+        _http(b.get("adres", ""), degisim_yuku(p), b.get("basliklar") if isinstance(b.get("basliklar"), dict) else None)
     elif tur == "mqtt":
-        mqtt_yayimla(b["sunucu"], b.get("port") or 1883, b.get("konu") or "yangin/olay", json.dumps(yuk(o), ensure_ascii=False).encode("utf-8"),
-                     b.get("qos") or 0, bool(b.get("kalici")), b.get("kullanici") or None, _sifre(b))
+        mqtt_yayimla(b["sunucu"], b.get("port") or 1883, f"{b.get('konu') or 'durus'}/{p['kamera']}/durum",
+                     json.dumps(degisim_yuku(p), ensure_ascii=False).encode("utf-8"), b.get("qos") or 0, bool(b.get("kalici", True)),
+                     b.get("kullanici") or None, _sifre(b))
     elif tur == "modbus":
-        hedef = b.get("hedef", "bobin")
-        arg = (b["sunucu"], b.get("port") or 502, b.get("birim") or 1, hedef, b.get("adres") or 0)
-        modbus_yaz(*arg, b.get("deger") if b.get("deger") is not None else 1)
-        _darbe(b, lambda: modbus_yaz(*arg, 0))
+        sira = _sira(b, p["kamera"])
+        if sira < 0:
+            return
+        hedef = b.get("hedef", "yazmac")
+        if hedef == "bobin":
+            deger = 1 if p["durum"] in (b.get("durumlar") or ["ARIZA", "DURUYOR"]) else 0
+        else:
+            deger = DURUM_KODLARI.get(p["durum"], 0)
+        modbus_yaz(b["sunucu"], b.get("port") or 502, b.get("birim") or 1, hedef, (b.get("adres") or 0) + sira, deger)
     elif tur == "opcua":
-        deger = b.get("deger") if b.get("deger") is not None else True
-        arg = (b.get("adres", ""), b.get("dugum", ""))
-        opcua_yaz(*arg, deger, b.get("kullanici") or None, _sifre(b))
-        _darbe(b, lambda: opcua_yaz(*arg, False if isinstance(deger, bool) or str(deger).lower() in ("true", "false") else 0, b.get("kullanici") or None, _sifre(b)))
+        opcua_yaz(b.get("adres", ""), b.get("dugum", ""), DURUM_KODLARI.get(p["durum"], 0), b.get("kullanici") or None, _sifre(b))
     elif tur == "eposta":
-        eposta_gonder(b, f"[Duruş Kamera] {o['kural_ad']} · {o['kamera_ad']}", metin(o))
+        eposta_gonder(b, f"[Duruş Kamera] {p.get('kamera_ad') or p['kamera']}: {DURUM_ADLARI.get(p['durum'], p['durum'])}", degisim_metni(p))
     else:
         raise ValueError(f"bilinmeyen bağlantı türü: {tur}")
 
 
-def uygun(b: dict, o: dict) -> bool:
-    if not b.get("acik", True):
+def ilet_ozet(b: dict, oz: dict) -> None:
+    tur = b.get("tur", "webhook")
+    makineler = [m for m in oz["makineler"] if not b.get("kameralar") or m["kod"] in b["kameralar"]]
+    oz = {**oz, "makineler": makineler}
+    if tur in ("slack", "teams"):
+        _http(b.get("adres", ""), {"text": ozet_metni(oz)})
+    elif tur == "webhook":
+        _http(b.get("adres", ""), oz, b.get("basliklar") if isinstance(b.get("basliklar"), dict) else None)
+    elif tur == "mqtt":
+        mqtt_yayimla(b["sunucu"], b.get("port") or 1883, f"{b.get('konu') or 'durus'}/ozet", json.dumps(oz, ensure_ascii=False).encode("utf-8"),
+                     b.get("qos") or 0, bool(b.get("kalici", True)), b.get("kullanici") or None, _sifre(b))
+    elif tur == "modbus" and b.get("hedef", "yazmac") == "yazmac":
+        for m in makineler:
+            sira = _sira(b, m["kod"])
+            if sira >= 0 and m.get("kullanilabilirlik") is not None:
+                modbus_yaz(b["sunucu"], b.get("port") or 502, b.get("birim") or 1, "yazmac", (b.get("ozet_adres") or 100) + sira,
+                           int(round(1000 * m["kullanilabilirlik"])))
+    elif tur == "eposta":
+        eposta_gonder(b, "[Duruş Kamera] Özet", ozet_metni(oz))
+
+
+def uygun(b: dict, p: dict) -> bool:
+    if not b.get("acik", True) or not b.get("durum_degisimi", True):
         return False
-    if o["puan"] < int(b.get("en_az_puan") or 0) or (b.get("yalniz_ciddi") and not o["ciddi"]):
+    if b.get("kameralar") and p["kamera"] not in b["kameralar"]:
         return False
-    for alan, olay_alani in (("kameralar", "kamera"), ("kategoriler", "kategori"), ("kurallar", "kural")):
-        if b.get(alan) and o[olay_alani] not in b[alan]:
-            return False
+    if b.get("durumlar") and b.get("tur") != "modbus" and p["durum"] not in b["durumlar"]:
+        return False  # Modbus bobini durumlar dışına çıkınca da sıfırlanmalı: hepsi iletilir
     return True
 
 
@@ -274,35 +315,71 @@ def _hata_metni(e: Exception) -> str:
     return (str(e) or e.__class__.__name__)[:160]
 
 
-def gonder(olay_kimlikleri: list[int]) -> list[str]:
-    """Yeni olayları açık bağlantılara iletir. Dönüş: ekrana yazılacak kısa notlar (hata dahil)."""
-    # Bütün çıkışları panel gönderir (Studio arayüzsüz, hazır sahneyle çalışır; sahnede çıkış bloğu yoktur)
+def gonder(degisimler: list[dict]) -> list[str]:
+    """Yeni durum değişimlerini açık bağlantılara iletir. Dönüş: ekrana yazılacak kısa notlar (hata dahil)."""
     hedefler = [b for b in depo.genel().get("baglantilar") or [] if b.get("acik", True)]
-    if not hedefler or not olay_kimlikleri:
+    if not hedefler or not degisimler:
         return []
-    olaylar = depo.sor(f"SELECT * FROM olay WHERE id IN ({', '.join('?' * len(olay_kimlikleri))}) ORDER BY id", *olay_kimlikleri)
     notlar = []
     for b in hedefler:
         n, hatalar = 0, []
-        secilen = [o for o in olaylar if uygun(b, o)]
-        if b.get("tur") in ("modbus", "opcua") and secilen:
-            secilen = [max(secilen, key=lambda o: o["puan"])]  # aynı anda başlayan olaylarda PLC çıkışı bir kez tetiklenir
-        for o in secilen:
+        for p in degisimler:
+            if not uygun(b, p):
+                continue
             try:
-                ilet(b, o)
+                ilet_degisim(b, p)
                 n += 1
             except Exception as e:
                 hatalar.append(_hata_metni(e))
         if n or hatalar:
             ad = b.get("ad") or TURLER.get(b.get("tur"), "bağlantı")
-            notlar.append(f"Bağlantı \"{ad}\": {n} olay iletildi" + (f"; {len(hatalar)} iletilemedi ({hatalar[0]})" if hatalar else "") + ".")
+            notlar.append(f"Bağlantı \"{ad}\": {n} durum değişimi iletildi" + (f"; {len(hatalar)} iletilemedi ({hatalar[0]})" if hatalar else "") + ".")
     return notlar
+
+
+def ozet_hazirla() -> dict:
+    import rapor
+
+    makineler = [{"kod": k["kod"], "ad": k["ad"], "durum": k["durum"], "sure_sn": k["sure_sn"], **k["bugun"]} for k in rapor.kameralar()]
+    return {"tur": "ozet", "zaman": depo.simdi(), "makineler": makineler}
+
+
+_SON_OZET: dict[int, float] = {}
+
+
+def ozet_dongusu(dur: threading.Event) -> None:
+    """Arka plan: "ozet_dk" verilmiş bağlantılara düzenli özet gönderir."""
+    while not dur.wait(15.0):
+        try:
+            hedefler = [(i, b) for i, b in enumerate(depo.genel().get("baglantilar") or []) if b.get("acik", True) and int(b.get("ozet_dk") or 0) > 0]
+            if not hedefler:
+                continue
+            simdi = time.monotonic()
+            gerekenler = [(i, b) for i, b in hedefler if simdi - _SON_OZET.get(i, -1e9) >= 60 * int(b["ozet_dk"])]
+            if not gerekenler:
+                continue
+            oz = ozet_hazirla()
+            for i, b in gerekenler:
+                _SON_OZET[i] = simdi
+                try:
+                    ilet_ozet(b, oz)
+                except Exception as e:
+                    print(f"Özet iletilemedi ({b.get('ad') or b.get('tur')}): {_hata_metni(e)}", flush=True)
+        except Exception:
+            import sys
+            import traceback
+
+            traceback.print_exc(file=sys.__stderr__)
 
 
 def dene(b: dict) -> tuple[bool, str]:
     """Bağlantıya bir deneme iletisi yollar. Dönüş: (başarılı mı, kısa açıklama)."""
     try:
-        ilet(b, dict(ORNEK_OLAY, zaman=depo.simdi()))
+        ornek = dict(ORNEK_DEGISIM, bas=depo.simdi())
+        if b.get("tur") == "modbus":
+            ornek["kamera"] = (b.get("kameralar") or _kamera_kodlari() or ["deneme"])[0]
+            b = {**b, "kameralar": b.get("kameralar") or [ornek["kamera"]]}
+        ilet_degisim(b, ornek)
         return True, "Deneme iletisi gönderildi."
     except Exception as e:
         return False, _hata_metni(e)
@@ -319,9 +396,10 @@ def temizle(b: dict) -> dict:
     def yazi(alan, uzunluk=300):
         return str(b.get(alan) or "").strip()[:uzunluk]
     def liste(alan):
-        return [str(x)[:60] for x in (b.get(alan) or []) if x][:40] if isinstance(b.get(alan), list) else []
-    out = {"ad": yazi("ad", 60) or TURLER[tur], "tur": tur, "acik": bool(b.get("acik", True)), "en_az_puan": sayi("en_az_puan", 0, 0, 25),
-           "yalniz_ciddi": bool(b.get("yalniz_ciddi")), "kameralar": liste("kameralar"), "kategoriler": liste("kategoriler"), "kurallar": liste("kurallar")}
+        return [str(x)[:60] for x in (b.get(alan) or []) if x][:64] if isinstance(b.get(alan), list) else []
+    out = {"ad": yazi("ad", 60) or TURLER[tur], "tur": tur, "acik": bool(b.get("acik", True)), "kameralar": liste("kameralar"),
+           "durumlar": [d for d in liste("durumlar") if d in DURUM_KODLARI], "durum_degisimi": bool(b.get("durum_degisimi", True)),
+           "ozet_dk": sayi("ozet_dk", 0, 0, 1440)}
     if tur in ("webhook", "slack", "teams"):
         out["adres"] = yazi("adres", 500)
         if not out["adres"].startswith(("http://", "https://")):
@@ -329,17 +407,16 @@ def temizle(b: dict) -> dict:
         if tur == "webhook" and isinstance(b.get("basliklar"), dict):
             out["basliklar"] = {str(k)[:60]: str(v)[:300] for k, v in list(b["basliklar"].items())[:8]}
     elif tur == "mqtt":
-        out.update(sunucu=yazi("sunucu", 200), port=sayi("port", 1883, 1, 65535), konu=yazi("konu", 200) or "yangin/olay", qos=sayi("qos", 0, 0, 1),
-                   kalici=bool(b.get("kalici")), kullanici=yazi("kullanici", 80), sifre_degiskeni=yazi("sifre_degiskeni", 60))
+        out.update(sunucu=yazi("sunucu", 200), port=sayi("port", 1883, 1, 65535), konu=yazi("konu", 200) or "durus", qos=sayi("qos", 0, 0, 1),
+                   kalici=bool(b.get("kalici", True)), kullanici=yazi("kullanici", 80), sifre_degiskeni=yazi("sifre_degiskeni", 60))
     elif tur == "modbus":
         out.update(sunucu=yazi("sunucu", 200), port=sayi("port", 502, 1, 65535), birim=sayi("birim", 1, 0, 255),
-                   hedef="yazmac" if b.get("hedef") == "yazmac" else "bobin", adres=sayi("adres", 0, 0, 65535), deger=sayi("deger", 1, 0, 65535),
-                   darbe_sn=sayi("darbe_sn", 5, 0, 3600))
+                   hedef="bobin" if b.get("hedef") == "bobin" else "yazmac", adres=sayi("adres", 0, 0, 65535),
+                   ozet_adres=sayi("ozet_adres", 100, 0, 65535))
     elif tur == "opcua":
-        out.update(adres=yazi("adres", 300), dugum=yazi("dugum", 200), deger=b.get("deger") if isinstance(b.get("deger"), (bool, int, float)) else (yazi("deger", 60) or True),
-                   darbe_sn=sayi("darbe_sn", 5, 0, 3600), kullanici=yazi("kullanici", 80), sifre_degiskeni=yazi("sifre_degiskeni", 60))
+        out.update(adres=yazi("adres", 300), dugum=yazi("dugum", 200), kullanici=yazi("kullanici", 80), sifre_degiskeni=yazi("sifre_degiskeni", 60))
         if not out["adres"].startswith("opc.tcp://") or not out["dugum"]:
-            raise SystemExit("OPC UA adresi opc.tcp:// ile başlamalı ve düğüm yazılmalı (ör. ns=2;s=Alarm).")
+            raise SystemExit("OPC UA adresi opc.tcp:// ile başlamalı ve düğüm yazılmalı (ör. ns=2;s=Durum).")
     elif tur == "eposta":
         out.update(sunucu=yazi("sunucu", 200), port=sayi("port", 587, 1, 65535), tls=bool(b.get("tls", True)), gonderen=yazi("gonderen", 120),
                    alicilar=[str(a).strip()[:120] for a in (b.get("alicilar") or []) if str(a).strip()][:20] if isinstance(b.get("alicilar"), list) else [],

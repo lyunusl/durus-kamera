@@ -4,13 +4,12 @@
 
 Studio çağrıları sahte işlevlerle değiştirilir; veri klasörü geçicidir. Denetlenenler:
   - aynı koşunun hata kaydı "bitti"den önce de sonra da işi hatayla bitirir; başka koşunun kaydı sayılmaz ve üstüne yazmaz
-  - sahnenin durduğu doğrulanamazsa ya da kuyruk boşalmazsa iş hatayla biter, açık olay ve yarım klip temizliği yapılmaz
-  - kuyruk bekleyicisi, klip dönüştürme içeri alma kilidini tutarken de süresini aşmadan False döner
-  - Yangın Kurallar, Bitti=True geldiğinde (motor kurulmamış olsa da) görüntü çıkışını boş bırakır
+  - sahnenin durduğu doğrulanamazsa ya da kuyruk boşalmazsa iş hatayla biter, açık parça temizliği yapılmaz
+  - kuyruk bekleyicisi, uzun bir içeri alma kilidi tutarken de süresini aşmadan False döner
+  - Duruş Durum, Bitti=True geldiğinde (motor kurulmamış olsa da) görüntü çıkışını boş bırakır
   - işini bitirdikten sonra gelen durdurma (bağlantı denemesinin karesi kaydedilmişse) işi "durduruldu" yapmaz
   - kapanış süren işi durdurup bekler ve ondan sonra yeni iş kabul etmez
 """
-import asyncio
 import os
 import sys
 import tempfile
@@ -81,7 +80,7 @@ def kur(*, bitti=True, hata=None, gec_hata=None, eski_hata=None, durdur_hatasi=F
 
     studio.sahne_kur, studio.yeni_kosu, studio.calistir, studio.durdur, studio.kamera_adresi = sahne_kur, yeni_kosu, calistir, durdur, kamera_adresi
     kuyruk.bosalsin = lambda kod, *a, **k: bosalir
-    uygulama._acik_olaylari_kapat = lambda kod: temizlik.append(kod)
+    uygulama._acik_parcalari_kapat = lambda kod: temizlik.append(kod)
     kuyruk.BITENLER.clear()
     kuyruk.HATALAR.clear()
     return temizlik
@@ -118,9 +117,9 @@ print("Video analizi")
 r, t = video()
 denetle("olağan bitiş: iş başarılı, temizlik yapılmaz", r == "tamam" and not t)
 r, t = video(hata="model yok")
-denetle("çalışırken gelen hata: iş hatalı, temizlik yapılır", "tespit çalışmıyor" in r and t == [KOD])
+denetle("çalışırken gelen hata: iş hatalı, temizlik yapılır", "analiz çalışmıyor" in r and t == [KOD])
 r, t = video(gec_hata="model yok")
-denetle("bitti'den sonra işlenen aynı koşu hatası: iş hatalı", "tespit çalışmıyor" in r and t == [KOD])
+denetle("bitti'den sonra işlenen aynı koşu hatası: iş hatalı", "analiz çalışmıyor" in r and t == [KOD])
 r, t = video(eski_hata="eski koşu")
 denetle("önceki koşunun geç hatası: iş başarılı", r == "tamam" and not t)
 r, t = video(hata="güncel", eski_hata="eski koşu")
@@ -130,23 +129,23 @@ denetle("durdurma doğrulanamadı: iş hatalı, temizlik atlanır", "doğrulanam
 r, t = video(bosalir=False)
 denetle("kuyruk boşalmadı: iş hatalı, temizlik atlanır", "kuyruk boşalmadı" in r and not t)
 r, t = video(hata="model yok", durdur_hatasi=True)
-denetle("hata + durdurma doğrulanamadı: asıl hata bildirilir, temizlik atlanır", "tespit çalışmıyor" in r and not t)
+denetle("hata + durdurma doğrulanamadı: asıl hata bildirilir, temizlik atlanır", "analiz çalışmıyor" in r and not t)
 r, t = video(hata="model yok", bosalir=False)
-denetle("hata + kuyruk boşalmadı: asıl hata bildirilir, temizlik atlanır", "tespit çalışmıyor" in r and not t)
+denetle("hata + kuyruk boşalmadı: asıl hata bildirilir, temizlik atlanır", "analiz çalışmıyor" in r and not t)
 
 print("Canlı izleme")
 r, t = izle()
-denetle("durdurma: iş başarılı, açık olaylar kapatılır", r == "tamam" and t == [KOD])
+denetle("durdurma: iş başarılı, açık parçalar kapatılır", r == "tamam" and t == [KOD])
 r, t = izle(durdur_hatasi=True)
 denetle("durdurma doğrulanamadı: iş hatalı, temizlik atlanır", "doğrulanamadı" in r and not t)
 r, t = izle(bosalir=False)
 denetle("kuyruk boşalmadı: iş hatalı, temizlik atlanır", "kuyruk boşalmadı" in r and not t)
 r, t = izle(dur=False, hata="model yok")
-denetle("çalışırken gelen hata: iş hatalı, temizlik yapılır", "tespit çalışmıyor" in r and t == [KOD])
+denetle("çalışırken gelen hata: iş hatalı, temizlik yapılır", "analiz çalışmıyor" in r and t == [KOD])
 r, t = izle(gec_hata="model yok")
-denetle("durdururken işlenen hata: iş hatalı", "tespit çalışmıyor" in r)
+denetle("durdururken işlenen hata: iş hatalı", "analiz çalışmıyor" in r)
 r, t = izle(dur=False, hata="model yok", durdur_hatasi=True)
-denetle("hata + durdurma doğrulanamadı: asıl hata bildirilir, temizlik atlanır", "tespit çalışmıyor" in r and not t)
+denetle("hata + durdurma doğrulanamadı: asıl hata bildirilir, temizlik atlanır", "analiz çalışmıyor" in r and not t)
 
 print("Kuyruk bekleyicisi (gerçek işlev, içeri alma kilidi tutulurken)")
 
@@ -156,7 +155,7 @@ def kilitliyken(islev, tut_sn=1.2):
     tutuldu, birak = threading.Event(), threading.Event()
 
     def tut():
-        with kuyruk._KILIT:  # uzun süren klip dönüştürmenin yerine
+        with kuyruk._KILIT:  # uzun süren bir içeri almanın yerine
             tutuldu.set()
             birak.wait(tut_sn)
 
@@ -206,10 +205,10 @@ denetle("sonradan gelen eski koşu kaydı güncel kaydı ezmez", kuyruk.kosu_hat
 
 # Sahnenin (arayüzsüz Studio sürecinin) durdurulması egitim/dene_arayuzsuz.py'de sınanır.
 
-print("Yangın Kurallar: Bitti=True")
+print("Duruş Durum: Bitti=True")
 kare = np.full((120, 160, 3), 90, np.uint8)
-cikis = blok.kurallar({}, kare, "[]", "dnm#1", 0.0, True)
-denetle("motor kurulmamışken dolu girişle: görüntü çıkışı boş", cikis[0] is None and cikis[1] is False)
+cikis = blok.durum({}, kare, "[]", "dnm#1", 0.0, True)
+denetle("motor kurulmamışken dolu girişle: görüntü çıkışı boş, değişim yok", cikis[0] is None and cikis[5] is False and cikis[3] == "[]")
 
 print("Geç gelen durdurma")
 uygulama.AKTIF = None
