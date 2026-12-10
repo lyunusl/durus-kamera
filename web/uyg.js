@@ -459,7 +459,7 @@ async function sayfaAyarlar() {
         <p><button class="dug ana" data-is="genel-kaydet">Kaydet</button> <a class="dug" href="#/vardiya">Vardiya planı</a></p></div>
       <div class="kart"><div style="display:flex;align-items:center;margin-bottom:6px"><div class="et" style="flex:1">Çıkışlar</div><button class="dug kucuk ana" data-is="baglanti-pencere" data-i="-1">Ekle</button></div>
         ${g.baglantilar.length ? `<table>${g.baglantilar.map((b, i) => `<tr><td><b>${h(b.ad)}</b> ${b.acik === false ? '<span class="rozet gri">kapalı</span>' : ''}<div class="not">${h(S.katalog.baglanti_turleri[b.tur] || b.tur)} · ${h(baglantiOzeti(b))}</div></td>
-          <td style="white-space:nowrap;text-align:right"><button class="dug kucuk" data-is="baglanti-dene" data-i="${i}">Dene</button> <button class="dug kucuk" data-is="baglanti-pencere" data-i="${i}">Düzenle</button> <button class="dug kucuk tehlike" data-is="baglanti-sil" data-i="${i}">×</button></td></tr>`).join('')}</table>` : '<div class="not">Durum değişimi ve özet: PLC (Modbus, OPC UA), MQTT, webhook, Slack/Teams, e-posta.</div>'}
+          <td style="white-space:nowrap;text-align:right"><button class="dug kucuk" data-is="baglanti-dene" data-i="${i}">Dene</button> <button class="dug kucuk" data-is="baglanti-pencere" data-i="${i}">Düzenle</button> <button class="dug kucuk tehlike" data-is="baglanti-sil" data-i="${i}">×</button></td></tr>`).join('')}</table>` : '<div class="not">Telefona duruş uyarısı (Telegram), durum değişimi ve özet: PLC (Modbus, OPC UA), MQTT, webhook, Slack/Teams, e-posta.</div>'}
         <p class="not" style="margin-bottom:0">Bilgi ve kayıt içindir; <b>emniyet devresi olarak kullanılamaz</b>. Görüntü gönderilmez; şifre ortam değişkeninden okunur.</p></div></div>
     <div class="kart" style="margin-top:14px"><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px"><div class="et" style="flex:1">API (yalnızca okuma)</div>
         <label class="cip" style="cursor:pointer"><input type="checkbox" data-degis="ag-erisimi" ${g.ag_erisimi ? 'checked' : ''}> Ağdan anahtarla</label>
@@ -471,6 +471,7 @@ async function sayfaAyarlar() {
       ${g.ag_erisimi && g.api_anahtari ? `<div class="form"><label>API anahtarı</label><input readonly value="${h(g.api_anahtari)}" onfocus="this.select()" style="font-family:var(--mono)"></div>` : ''}</div>`;
   const k = $('#kayit'); if (k) k.scrollTop = k.scrollHeight;
 }
+const UYARI_TURLERI = ['telegram', 'eposta', 'webhook', 'slack', 'teams'];
 const B_ORTAK = [['kullanici', 'Kullanıcı adı (gerekmiyorsa boş)', ''], ['sifre_degiskeni', 'Şifrenin ortam değişkeni', 'ör. DURUS_SIFRE']];
 const B_ALAN = {
   webhook: [['adres', 'Adres (JSON POST)', 'https://…']],
@@ -481,20 +482,23 @@ const B_ALAN = {
     ['hedef', 'Yazılacak yer', 'yazmac', 'secim', [['yazmac', 'Yazmaç: durum kodu (0-5)'], ['bobin', 'Bobin: seçili durumlarda 1']]],
     ['adres', 'Başlangıç adresi (+ makine sırası; 40001 → 0)', 0, 'sayi'], ['ozet_adres', 'Özet adresi (+ sıra; kullanılabilirlik ‰)', 100, 'sayi']],
   opcua: [['adres', 'Sunucu adresi', 'opc.tcp://10.0.0.20:4840'], ['dugum', 'Düğüm (durum kodu yazılır)', 'ns=2;s=Pres1Durum'], ...B_ORTAK],
+  telegram: [['token', 'Bot anahtarı (BotFather)', '123456:ABC…', 'gizli'], ['sohbet', 'Sohbet kimliği (chat id)', 'ör. 123456789 ya da -100…']],
   eposta: [['sunucu', 'SMTP sunucusu', 'smtp.ornek.com'], ['port', 'Port', 587, 'sayi'], ['gonderen', 'Gönderen adres', ''], ['alicilar', 'Alıcılar (virgülle)', '', 'liste'], ...B_ORTAK],
 };
 function baglantiOzeti(b) {
   const hedef = { webhook: b.adres, slack: b.adres, teams: b.adres, mqtt: `${b.sunucu}:${b.port} · ${b.konu}`, modbus: `${b.sunucu}:${b.port} · ${b.hedef === 'bobin' ? 'bobin' : 'yazmaç'} ${b.adres}`,
-    opcua: `${b.adres} · ${b.dugum}`, eposta: `${b.sunucu} → ${(b.alicilar || []).join(', ')}` }[b.tur] || '';
-  const suzgec = [b.durum_degisimi === false ? 'değişim yok' : (b.durumlar || []).length ? b.durumlar.map(dAd).join(', ') : 'her değişim',
+    opcua: `${b.adres} · ${b.dugum}`, eposta: `${b.sunucu} → ${(b.alicilar || []).join(', ')}`, telegram: `sohbet ${b.sohbet} · anahtar ${b.token_ipucu || 'yok'}` }[b.tur] || '';
+  const suzgec = [b.durus_uyarisi ? `duruş uyarısı ${b.gecikme_dk ?? 2} dk` : '', b.durum_degisimi === false ? '' : (b.durumlar || []).length ? b.durumlar.map(dAd).join(', ') : 'her değişim',
     b.ozet_dk ? `${b.ozet_dk} dk özet` : '', (b.kameralar || []).length ? `${b.kameralar.length} makine` : ''].filter(Boolean).join(' · ');
   return hedef + ' · ' + suzgec;
 }
 function baglantiPenceresi(i, tur) {
   const eski = i >= 0 ? S.durum.genel.baglantilar[i] : null;
-  const b = eski && (!tur || tur === eski.tur) ? eski : { tur: tur || 'webhook', ad: '', acik: true, durum_degisimi: true, durumlar: [], kameralar: [], ozet_dk: 0 };
+  const yeniTur = tur || 'telegram';
+  const b = eski && (!tur || tur === eski.tur) ? eski : { tur: yeniTur, ad: '', acik: true, durum_degisimi: yeniTur !== 'telegram', durus_uyarisi: yeniTur === 'telegram', gecikme_dk: 2, durumlar: [], kameralar: [], ozet_dk: 0 };
   const alan = ([ad, etiket, varsayilan, tip, secenekler]) => {
     const deger = b[ad] ?? (tip === 'sayi' || tip === 'secim' ? varsayilan : '');
+    if (tip === 'gizli') return `<div><label>${etiket}</label><input data-b="${ad}" data-tip="gizli" type="password" autocomplete="off" placeholder="${h(b.token_ipucu ? 'kayıtlı ' + b.token_ipucu + ' (değiştirmek için yazın)' : varsayilan)}"></div>`;
     if (tip === 'secim') return `<div><label>${etiket}</label><select data-b="${ad}">${secenekler.map(([v, a]) => `<option value="${v}" ${deger === v ? 'selected' : ''}>${a}</option>`).join('')}</select></div>`;
     return `<div><label>${etiket}</label><input data-b="${ad}" data-tip="${tip || ''}" ${tip === 'sayi' ? 'type="number"' : ''} value="${h(Array.isArray(deger) ? deger.join(', ') : deger)}" placeholder="${h(tip === 'sayi' ? '' : varsayilan)}" autocomplete="off"></div>`;
   };
@@ -503,17 +507,21 @@ function baglantiPenceresi(i, tur) {
     <div class="satir"><div><label>Tür</label><select data-degis="baglanti-tur" data-i="${i}">${Object.entries(S.katalog.baglanti_turleri).map(([t, a]) => `<option value="${t}" ${b.tur === t ? 'selected' : ''}>${h(a)}</option>`).join('')}</select></div>
       <div><label>Ad</label><input data-b="ad" value="${h(b.ad || '')}" placeholder="ör. Hat PLC"></div></div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:0 8px">${B_ALAN[b.tur].map(alan).join('')}</div>
+    ${UYARI_TURLERI.includes(b.tur) ? `<div class="satir"><div><label>&nbsp;</label><label class="cip" style="cursor:pointer;margin:0" title="Makine ARIZA ya da DURUYOR durumunda bu kadar kalınca bir kez; yeniden çalışınca bir kez"><input type="checkbox" data-b-kutu="durus_uyarisi" ${b.durus_uyarisi ? 'checked' : ''}> Duruş uyarısı</label></div>
+      <div><label>Gecikme (dk)</label><input data-b="gecikme_dk" data-tip="sayi" type="number" min="0" max="1440" value="${b.gecikme_dk ?? 2}"></div><div></div></div>` : ''}
     <div class="satir"><div><label>&nbsp;</label><label class="cip" style="cursor:pointer;margin:0"><input type="checkbox" data-b-kutu="durum_degisimi" ${b.durum_degisimi !== false ? 'checked' : ''}> Durum değişiminde</label></div>
       <div><label>Özet (dk; 0 = yok)</label><input data-b="ozet_dk" data-tip="sayi" type="number" min="0" max="1440" value="${b.ozet_dk ?? 0}"></div>
       <div><label>&nbsp;</label><label class="cip" style="cursor:pointer;margin:0"><input type="checkbox" data-b-kutu="acik" ${b.acik !== false ? 'checked' : ''}> Açık</label></div></div>
     <label>Durumlar (boş: hepsi${b.tur === 'modbus' ? '; bobinde 1 olanlar' : ''})</label>${isaretler('durumlar', Object.entries(S.katalog.durumlar).map(([k, v]) => [k, v.ad]))}
     <label>Makineler (boş: hepsi; Modbus'ta sıra bu listedir)</label>${isaretler('kameralar', S.durum.kameralar.map(k => [k.kod, k.ad])) || '<span class="not">Kamera yok.</span>'}
     <p class="not">Durum kodları: ${Object.entries(S.katalog.durum_kodlari).map(([k, v]) => `${v} ${h(dAd(k))}`).join(' · ')}</p>
-    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px"><button class="dug" data-is="katman-kapat">Vazgeç</button><button class="dug" data-is="baglanti-dene" data-i="form">Dene</button>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px"><button class="dug" data-is="katman-kapat">Vazgeç</button><button class="dug" data-is="baglanti-dene" data-i="form">${b.tur === 'telegram' ? 'Test mesajı gönder' : 'Dene'}</button>
       <button class="dug ana" data-is="baglanti-kaydet" data-i="${i}">Kaydet</button></div></div></div>`;
 }
 function baglantiFormu() {
   const b = { tur: $('[data-degis="baglanti-tur"]').value };
+  const i = +$('[data-degis="baglanti-tur"]').dataset.i, eski = i >= 0 ? S.durum.genel.baglantilar[i] : null;
+  if (eski && eski.tur === b.tur) { b.kimlik = eski.kimlik; b.token_ipucu = eski.token_ipucu; }  // kayıtlı anahtar korunur
   document.querySelectorAll('[data-b]').forEach(e => { const tip = e.dataset.tip; b[e.dataset.b] = tip === 'sayi' ? (e.value === '' ? undefined : +e.value) : tip === 'liste' ? e.value.split(',').map(x => x.trim()).filter(Boolean) : e.value.trim(); });
   document.querySelectorAll('[data-b-kutu]').forEach(e => { b[e.dataset.bKutu] = e.checked; });
   for (const ad of ['durumlar', 'kameralar']) b[ad] = [...document.querySelectorAll(`[data-b-liste="${ad}"]`)].filter(e => e.checked).map(e => e.value);
@@ -725,6 +733,7 @@ const IS = {
   },
   'baglanti-dene': async e => {
     const b = e.dataset.i === 'form' ? baglantiFormu() : S.durum.genel.baglantilar[+e.dataset.i];
+    if (!b.token) delete b.token;
     bildir('Deneme iletisi gönderiliyor…');
     const r = await api('/api/baglanti/dene', { baglanti: b });
     bildir(r.tamam ? `${b.ad || 'Çıkış'}: ${r.mesaj}` : `Gönderilemedi: ${r.mesaj}`);

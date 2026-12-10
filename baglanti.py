@@ -19,6 +19,12 @@ Türler ve alanları:
             Makine sırası: "kameralar" listesindeki sıra (liste boşsa kodların alfabetik sırası).
   opcua     adres (opc.tcp://...), dugum ("ns=2;s=Durum"), kullanici?, sifre_degiskeni?   durum kodu yazılır
   eposta    sunucu, port (587), tls (true), gonderen, alicilar [..], kullanici?, sifre_degiskeni?
+  telegram  sohbet (chat id), kimlik; bot anahtarı gizli.py ile DPAPI'de (genel.json'a yazılmaz) ya da token_degiskeni
+
+Duruş uyarısı (telegram, eposta, webhook, slack, teams; "durus_uyarisi": true, "gecikme_dk": 2): makine çalışmayı
+bırakıp ARIZA ya da DURUYOR durumunda en az gecikme_dk dakika kalınca bir kez "Torna 3 durdu · ARIZA ışığı · 14:22",
+yeniden çalışınca "Torna 3 tekrar çalışıyor · 12 dk durdu". Yalnızca canlı izlenen kameralar için (video dosyası
+analizinde gönderilmez). Telegram'a giden iletiler hız sınırlıdır ve geçici hatada artan beklemeyle yeniden denenir.
 
 Durum kodları (Modbus/OPC UA): 0 bilinmiyor, 1 çalışıyor, 2 bekliyor, 3 arıza, 4 duruyor, 5 kapalı.
 Şifreler ayar dosyasına YAZILMAZ: "sifre_degiskeni" alanında adı verilen ortam değişkeninden okunur.
@@ -28,20 +34,30 @@ Görüntü gönderilmez; yalnızca metin bilgileri gider. Veri yalnızca kullan�
 """
 from __future__ import annotations
 
+import datetime as dt
 import json
 import os
+import re
+import secrets
 import socket
 import struct
 import threading
 import time
+import urllib.error
 import urllib.request
 
 import depo
+import gizli
 
 TURLER = {
     "webhook": "Webhook (JSON)", "slack": "Slack", "teams": "Microsoft Teams", "mqtt": "MQTT", "modbus": "Modbus TCP (PLC)",
-    "opcua": "OPC UA (PLC / SCADA)", "eposta": "E-posta (SMTP)",
+    "opcua": "OPC UA (PLC / SCADA)", "eposta": "E-posta (SMTP)", "telegram": "Telegram",
 }
+UYARI_TURLERI = ("telegram", "eposta", "webhook", "slack", "teams")  # duruş uyarısı gönderebilenler
+UYARI_DURUMLARI = ("ARIZA", "DURUYOR")
+TELEGRAM_API = os.environ.get("DURUS_TELEGRAM_API", "https://api.telegram.org")  # sınamada sahte sunucu
+TELEGRAM_BEKLEMELER = (1.0, 2.0, 4.0)  # geçici hatada yeniden denemeden önce (sn)
+TELEGRAM_DAKIKADA = 20                  # bir bağlantıdan dakikada en çok ileti (Telegram'ın grup sınırı)
 DURUM_KODLARI = {"BILINMIYOR": 0, "CALISIYOR": 1, "BEKLIYOR": 2, "ARIZA": 3, "DURUYOR": 4, "KAPALI": 5}
 DURUM_ADLARI = {"BILINMIYOR": "Bilinmiyor", "CALISIYOR": "Çalışıyor", "BEKLIYOR": "Bekliyor", "ARIZA": "Arıza", "DURUYOR": "Duruyor",
                 "KAPALI": "Kapalı"}
@@ -84,6 +100,75 @@ def _http(adres: str, govde: dict, basliklar: dict | None = None) -> None:
                                    headers={"Content-Type": "application/json; charset=utf-8", "User-Agent": "DurusKamera", **(basliklar or {})})
     with urllib.request.urlopen(istek, timeout=8) as r:
         r.read()
+
+
+# ---------------------------------------------------------------- Telegram
+
+
+class TelegramHatasi(Exception):
+    pass
+
+
+_TG_KILIT = threading.Lock()
+_TG_GECMIS: dict[str, list[float]] = {}  # bağlantı kimliği → son bir dakikadaki gönderim anları
+
+
+def telegram_anahtari(b: dict) -> str | None:
+    """Bot anahtarı: denemede formdan gelen (_token), yoksa DPAPI'de saklanan, yoksa ortam değişkeni."""
+    return b.get("_token") or (gizli.oku(f"telegram-{b['kimlik']}") if b.get("kimlik") else None) or \
+        (os.environ.get(b["token_degiskeni"]) if b.get("token_degiskeni") else None)
+
+
+def _hiz_siniri(anahtar: str) -> None:
+    """Bir bağlantıdan dakikada en çok TELEGRAM_DAKIKADA ileti; sınır dolmuşsa ileti atılır (TelegramHatasi)."""
+    with _TG_KILIT:
+        simdi = time.monotonic()
+        gecmis = [t for t in _TG_GECMIS.get(anahtar, []) if simdi - t < 60.0]
+        if len(gecmis) >= TELEGRAM_DAKIKADA:
+            _TG_GECMIS[anahtar] = gecmis
+            raise TelegramHatasi(f"hız sınırı: dakikada en çok {TELEGRAM_DAKIKADA} ileti; ileti atlandı")
+        gecmis.append(simdi)
+        _TG_GECMIS[anahtar] = gecmis
+
+
+def telegram_gonder(b: dict, metin: str) -> None:
+    """sendMessage. 429'da Telegram'ın söylediği kadar (en çok 30 sn), ağ ya da 5xx hatasında artan beklemeyle yeniden
+    dener; 400/401/403/404 kalıcıdır (anahtar ya da sohbet yanlış). Bot anahtarı hiçbir hata metnine girmez."""
+    anahtar = telegram_anahtari(b)
+    sohbet = str(b.get("sohbet") or "").strip()
+    if not anahtar:
+        raise TelegramHatasi("bot anahtarı yok: Telegram çıkışını düzenleyip anahtarı yazın")
+    if not sohbet:
+        raise TelegramHatasi("sohbet kimliği (chat id) yazılmamış")
+    _hiz_siniri(b.get("kimlik") or sohbet)
+    govde = json.dumps({"chat_id": sohbet, "text": metin[:4000], "disable_web_page_preview": True}, ensure_ascii=False).encode("utf-8")
+    son_hata = ""
+    for deneme in range(len(TELEGRAM_BEKLEMELER) + 1):
+        bekle = None
+        try:
+            istek = urllib.request.Request(f"{TELEGRAM_API}/bot{anahtar}/sendMessage", data=govde, method="POST",
+                                           headers={"Content-Type": "application/json; charset=utf-8", "User-Agent": "DurusKamera"})
+            with urllib.request.urlopen(istek, timeout=10) as y:
+                yanit = json.loads(y.read() or b"{}")
+            if yanit.get("ok"):
+                return
+            son_hata = str(yanit.get("description") or "Telegram iletiyi kabul etmedi")[:160]
+            break
+        except urllib.error.HTTPError as e:
+            try:
+                ayrinti = json.loads(e.read() or b"{}")
+            except ValueError:
+                ayrinti = {}
+            son_hata = f"Telegram {e.code}: {str(ayrinti.get('description') or e.reason)[:140]}"
+            if e.code == 429:
+                bekle = min(30.0, float((ayrinti.get("parameters") or {}).get("retry_after") or 1))
+            elif e.code < 500:
+                break  # kalıcı: anahtar ya da sohbet yanlış
+        except (urllib.error.URLError, TimeoutError, OSError, ValueError) as e:
+            son_hata = _hata_metni(e)
+        if deneme < len(TELEGRAM_BEKLEMELER):
+            time.sleep(bekle if bekle is not None else TELEGRAM_BEKLEMELER[deneme])
+    raise TelegramHatasi(son_hata.replace(anahtar, "••••"))
 
 
 # ---------------------------------------------------------------- MQTT 3.1.1 (yalnızca yayımlama)
@@ -270,6 +355,8 @@ def ilet_degisim(b: dict, p: dict) -> None:
         opcua_yaz(b.get("adres", ""), b.get("dugum", ""), DURUM_KODLARI.get(p["durum"], 0), b.get("kullanici") or None, _sifre(b))
     elif tur == "eposta":
         eposta_gonder(b, f"[Duruş Kamera] {p.get('kamera_ad') or p['kamera']}: {DURUM_ADLARI.get(p['durum'], p['durum'])}", degisim_metni(p))
+    elif tur == "telegram":
+        telegram_gonder(b, degisim_metni(p))
     else:
         raise ValueError(f"bilinmeyen bağlantı türü: {tur}")
 
@@ -293,6 +380,8 @@ def ilet_ozet(b: dict, oz: dict) -> None:
                            int(round(1000 * m["kullanilabilirlik"])))
     elif tur == "eposta":
         eposta_gonder(b, "[Duruş Kamera] Özet", ozet_metni(oz))
+    elif tur == "telegram":
+        telegram_gonder(b, ozet_metni(oz))
 
 
 def uygun(b: dict, p: dict) -> bool:
@@ -375,6 +464,9 @@ def ozet_dongusu(dur: threading.Event) -> None:
 def dene(b: dict) -> tuple[bool, str]:
     """Bağlantıya bir deneme iletisi yollar. Dönüş: (başarılı mı, kısa açıklama)."""
     try:
+        if b.get("tur") == "telegram":
+            telegram_gonder(b, f"Duruş Kamera test mesajı · {depo.genel().get('tesis') or ''} · {depo.simdi()[11:16]}")
+            return True, "Test mesajı gönderildi."
         ornek = dict(ORNEK_DEGISIM, bas=depo.simdi())
         if b.get("tur") == "modbus":
             ornek["kamera"] = (b.get("kameralar") or _kamera_kodlari() or ["deneme"])[0]
@@ -383,6 +475,23 @@ def dene(b: dict) -> tuple[bool, str]:
         return True, "Deneme iletisi gönderildi."
     except Exception as e:
         return False, _hata_metni(e)
+
+
+def gizlileri_ayir(ham: list[dict], temiz: list[dict]) -> list[dict]:
+    """Arayüzden gelen Telegram bot anahtarını DPAPI'ye yazar (genel.json'a girmez), bağlantıda yalnızca son dört
+    karakterlik ipucu kalır. Silinen Telegram bağlantılarının anahtarları da silinir."""
+    for h, t in zip(ham, temiz):
+        anahtar = str(h.get("token") or "").strip()
+        if t["tur"] == "telegram" and anahtar:
+            if not re.fullmatch(r"\d{3,20}:[A-Za-z0-9_-]{20,100}", anahtar):
+                raise SystemExit("Telegram bot anahtarı geçersiz görünüyor (BotFather'ın verdiği 123456:ABC… biçiminde olmalı).")
+            gizli.sakla(f"telegram-{t['kimlik']}", anahtar)
+            t["token_ipucu"] = gizli.ipucu(anahtar)
+    kalan = {f"telegram-{t['kimlik']}" for t in temiz if t["tur"] == "telegram"}
+    for ad in gizli.adlar():
+        if ad.startswith("telegram-") and ad not in kalan:
+            gizli.sil(ad)
+    return temiz
 
 
 def temizle(b: dict) -> dict:
@@ -399,7 +508,10 @@ def temizle(b: dict) -> dict:
         return [str(x)[:60] for x in (b.get(alan) or []) if x][:64] if isinstance(b.get(alan), list) else []
     out = {"ad": yazi("ad", 60) or TURLER[tur], "tur": tur, "acik": bool(b.get("acik", True)), "kameralar": liste("kameralar"),
            "durumlar": [d for d in liste("durumlar") if d in DURUM_KODLARI], "durum_degisimi": bool(b.get("durum_degisimi", True)),
-           "ozet_dk": sayi("ozet_dk", 0, 0, 1440)}
+           "ozet_dk": sayi("ozet_dk", 0, 0, 1440), "kimlik": yazi("kimlik", 24) if re.fullmatch(r"[a-f0-9]{8,24}", yazi("kimlik", 24))
+           else secrets.token_hex(6)}
+    if tur in UYARI_TURLERI:
+        out.update(durus_uyarisi=bool(b.get("durus_uyarisi", tur == "telegram")), gecikme_dk=sayi("gecikme_dk", 2, 0, 1440))
     if tur in ("webhook", "slack", "teams"):
         out["adres"] = yazi("adres", 500)
         if not out["adres"].startswith(("http://", "https://")):
@@ -421,6 +533,139 @@ def temizle(b: dict) -> dict:
         out.update(sunucu=yazi("sunucu", 200), port=sayi("port", 587, 1, 65535), tls=bool(b.get("tls", True)), gonderen=yazi("gonderen", 120),
                    alicilar=[str(a).strip()[:120] for a in (b.get("alicilar") or []) if str(a).strip()][:20] if isinstance(b.get("alicilar"), list) else [],
                    kullanici=yazi("kullanici", 120), sifre_degiskeni=yazi("sifre_degiskeni", 60))
+    elif tur == "telegram":
+        out.update(sohbet=yazi("sohbet", 64), token_degiskeni=yazi("token_degiskeni", 60), token_ipucu=yazi("token_ipucu", 12))
+        if not re.fullmatch(r"-?\d{1,20}|@[A-Za-z0-9_]{4,64}", out["sohbet"]):
+            raise SystemExit("Telegram sohbet kimliği sayı (ör. 123456789, grupta -100…) ya da @kanal_adi olmalı.")
     if tur in ("mqtt", "modbus", "eposta") and not out.get("sunucu"):
         raise SystemExit("Sunucu adresi yazılmamış.")
     return out
+
+
+# ---------------------------------------------------------------- Duruş uyarısı (telefona anlık bildirim)
+
+
+def _saat(iso: str) -> str:
+    return iso[11:16]
+
+
+def _sure_metni(sn: float) -> str:
+    dk = int(round(sn / 60))
+    return f"{dk} dk" if dk < 60 else f"{dk // 60} sa {dk % 60} dk"
+
+
+def durus_metni(d: dict) -> str:
+    """"Torna 3 durdu · ARIZA ışığı · 14:22" (saat: makinenin çalışmayı bıraktığı an)."""
+    neden = "ARIZA ışığı" if d.get("neden") == "kirmizi_isik" else \
+        DURUM_ADLARI.get(d["durum"], d["durum"]).upper() + (f" · {d['ipucu']}" if d.get("ipucu") else "")
+    return f"{d.get('kamera_ad') or d['kamera']} durdu · {neden} · {_saat(d['durus_bas'])}"
+
+
+def calisma_metni(d: dict, durus_bas: str) -> str:
+    sure = (dt.datetime.fromisoformat(d["bas"]) - dt.datetime.fromisoformat(durus_bas)).total_seconds()
+    return f"{d.get('kamera_ad') or d['kamera']} tekrar çalışıyor · {_sure_metni(sure)} durdu"
+
+
+def durus_uyarilari(b: dict, makineler: list[dict], simdi: dt.datetime, gonderilen: dict) -> list[dict]:
+    """Saf karar işlevi (sınanır). makineler: her canlı makinenin son parçası
+    {kamera, kamera_ad, durum, neden, ipucu, bas, durus_bas} — durus_bas: makinenin son kez çalışmayı (ya da vardiyayı)
+    bıraktığı an. gonderilen: {"<bağlantı>|<kamera>": {"bas": durus_bas}} (yerinde güncellenir).
+    Dönüş: [{"olay": "durdu" | "calisiyor", "metin", ...makine}]."""
+    gecikme = 60.0 * float(b.get("gecikme_dk", 2) or 0)
+    out = []
+    for d in makineler:
+        if b.get("kameralar") and d["kamera"] not in b["kameralar"]:
+            continue
+        anahtar = f"{b.get('kimlik') or b.get('ad')}|{d['kamera']}"
+        once = gonderilen.get(anahtar)
+        if d["durum"] in UYARI_DURUMLARI:
+            if once and once.get("bas") == d["durus_bas"]:
+                continue  # bu duruş için zaten gönderildi
+            if (simdi - dt.datetime.fromisoformat(d["durus_bas"])).total_seconds() >= gecikme:
+                gonderilen[anahtar] = {"bas": d["durus_bas"]}
+                out.append({**d, "olay": "durdu", "metin": durus_metni(d)})
+        elif d["durum"] == "CALISIYOR" and once:
+            gonderilen.pop(anahtar, None)
+            out.append({**d, "olay": "calisiyor", "metin": calisma_metni(d, once["bas"]), "durus_bas": once["bas"]})
+        elif d["durum"] == "KAPALI" and once:
+            gonderilen.pop(anahtar, None)  # vardiya bitti ya da makine kapatıldı: "tekrar çalışıyor" beklenmez
+    return out
+
+
+def uyari_ilet(b: dict, u: dict) -> None:
+    tur = b.get("tur")
+    if tur == "telegram":
+        telegram_gonder(b, u["metin"])
+    elif tur in ("slack", "teams"):
+        _http(b.get("adres", ""), {"text": u["metin"]})
+    elif tur == "webhook":
+        _http(b.get("adres", ""), {"tur": "durus_uyarisi", "olay": u["olay"], "kamera": u["kamera"], "kamera_ad": u.get("kamera_ad"),
+                                   "durum": u["durum"], "ipucu": u.get("ipucu"), "durus_bas": u["durus_bas"], "zaman": u["bas"],
+                                   "metin": u["metin"]}, b.get("basliklar") if isinstance(b.get("basliklar"), dict) else None)
+    elif tur == "eposta":
+        eposta_gonder(b, f"[Duruş Kamera] {u['metin']}", u["metin"])
+
+
+def canli_makineler(simdi: dt.datetime, nabiz_sn: float = 120.0) -> list[dict]:
+    """Canlı izlenen (son nabzı yeni, kaynağı video dosyası olmayan) makinelerin son parçası ve duruşun başladığı an."""
+    import kuyruk
+    import yollar
+
+    out = []
+    for kod, c in list(kuyruk.CANLI.items()):
+        if time.time() - max(c.get("an") or 0, c.get("nabiz") or 0) > nabiz_sn:
+            continue
+        try:
+            ayar = json.loads((yollar.AYAR / f"{kod}.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if (ayar.get("kamera") or {}).get("tur") == "dosya":
+            continue
+        son = depo.sor("SELECT * FROM parca WHERE kamera = ? ORDER BY bas DESC, id DESC LIMIT 1", kod)
+        if not son:
+            continue
+        p = son[0]
+        once = depo.sor("SELECT MAX(COALESCE(bit, bas)) AS t FROM parca WHERE kamera = ? AND durum IN ('CALISIYOR', 'KAPALI') "
+                        "AND bas < ?", kod, p["bas"])
+        out.append({"kamera": kod, "kamera_ad": p.get("kamera_ad") or ayar.get("ad") or kod, "durum": p["durum"], "neden": p.get("neden"),
+                    "ipucu": p.get("ipucu"), "bas": p["bas"], "durus_bas": (once[0]["t"] if once and once[0]["t"] else p["bas"])})
+    return out
+
+
+def _uyari_kaydi_yolu():
+    import yollar
+
+    return yollar.VERI / "uyari-durumu.json"
+
+
+def uyari_dongusu(dur: threading.Event, aralik_sn: float = 5.0) -> None:
+    """Arka plan: duruş uyarısı açık bağlantılar için canlı makineleri izler. Gönderilenler dosyada tutulur: program yeniden
+    açılınca aynı duruş için ikinci ileti gitmez."""
+    yol = _uyari_kaydi_yolu()
+    try:
+        gonderilen = json.loads(yol.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        gonderilen = {}
+    while not dur.wait(aralik_sn):
+        try:
+            hedefler = [b for b in depo.genel().get("baglantilar") or []
+                        if b.get("acik", True) and b.get("durus_uyarisi") and b.get("tur") in UYARI_TURLERI]
+            if not hedefler:
+                continue
+            simdi = dt.datetime.now().replace(microsecond=0)
+            makineler = canli_makineler(simdi)
+            once = json.dumps(gonderilen, sort_keys=True)
+            for b in hedefler:
+                for u in durus_uyarilari(b, makineler, simdi, gonderilen):
+                    try:
+                        uyari_ilet(b, u)
+                        print(f"Duruş uyarısı gönderildi ({b.get('ad')}): {u['metin']}", flush=True)
+                    except Exception as e:
+                        print(f"Duruş uyarısı gönderilemedi ({b.get('ad') or b.get('tur')}): {_hata_metni(e)}", flush=True)
+            if json.dumps(gonderilen, sort_keys=True) != once:
+                yol.write_text(json.dumps(gonderilen, ensure_ascii=False), encoding="utf-8")
+        except Exception:
+            import sys
+            import traceback
+
+            traceback.print_exc(file=sys.__stderr__)

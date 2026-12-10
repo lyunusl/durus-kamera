@@ -335,11 +335,15 @@ def ayar_oku(kod: str) -> dict:
 
 
 def _bildir(degisimler: list[dict]) -> None:
-    """Yeni durum değişimlerini tanımlı çıkışlara iletir."""
+    """Yeni durum değişimlerini tanımlı çıkışlara iletir. Ayrı iş parçacığında: yavaş ya da yeniden denenen bir çıkış
+    (Telegram) kuyruğun içeri alınmasını bekletmez."""
     import baglanti
 
-    for satir in baglanti.gonder(degisimler):
-        print(satir, flush=True)
+    def gonder():
+        for satir in baglanti.gonder(degisimler):
+            print(satir, flush=True)
+
+    threading.Thread(target=gonder, name="cikis", daemon=True).start()
 
 
 def _studio(korutin):
@@ -1508,7 +1512,8 @@ class Istek(BaseHTTPRequestHandler):
             if isinstance(g.get("baglantilar"), list):
                 import baglanti
 
-                yeni["baglantilar"] = [baglanti.temizle(x) for x in g["baglantilar"][:20] if isinstance(x, dict)]
+                ham = [x for x in g["baglantilar"][:20] if isinstance(x, dict)]
+                yeni["baglantilar"] = baglanti.gizlileri_ayir(ham, [baglanti.temizle(x) for x in ham])
             if "ag_erisimi" in g:
                 yeni["ag_erisimi"] = bool(g["ag_erisimi"])
                 if yeni["ag_erisimi"] and not depo.genel().get("api_anahtari"):
@@ -1520,7 +1525,11 @@ class Istek(BaseHTTPRequestHandler):
         elif yol == "/api/baglanti/dene":
             import baglanti
 
-            tamam, mesaj = baglanti.dene(baglanti.temizle(g.get("baglanti") or {}))
+            ham = g.get("baglanti") or {}
+            b = baglanti.temizle(ham)
+            if str(ham.get("token") or "").strip():
+                b["_token"] = str(ham["token"]).strip()  # yalnızca bu deneme için bellekte
+            tamam, mesaj = baglanti.dene(b)
             return self._json({"tamam": tamam, "mesaj": mesaj})
         elif yol == "/api/onvif/kesfet":  # ağdaki ONVIF kameraları ve kayıt cihazları (şifre gerekmez)
             import onvif_istemci
@@ -1715,6 +1724,7 @@ def main() -> None:
     import baglanti
 
     threading.Thread(target=baglanti.ozet_dongusu, args=(kuyruk_dur,), name="ozet", daemon=True).start()
+    threading.Thread(target=baglanti.uyari_dongusu, args=(kuyruk_dur,), name="durus-uyarisi", daemon=True).start()
     splash_kapat()
     if not a.tarayici_yok:
         threading.Timer(0.8, lambda: webbrowser.open(url)).start()

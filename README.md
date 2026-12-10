@@ -16,7 +16,8 @@ Bilgi ve kayıt aracıdır. **Emniyet devresi, acil durdurma ya da makine kumand
 - **Duruşlar:** 2 dakikadan uzun duruşlar (kamera ayarında değişir) listelenir ve tek tıkla nedenlendirilir: Malzeme bekleme, Ayar/setup, Arıza, Mola, Operatör yok, Planlı bakım, Diğer. Liste düzenlenebilir.
 - **Raporlar:** zaman çizelgesi, kullanılabilirlik, duruş toplamları, Pareto, OEE ve Excel. Kullanılabilirlik kameradan ölçülür; performans girilen ideal çevrim süresine, kalite girilen adetlere dayanır ve raporda öyle işaretlenir.
 - **Vardiya planı:** haftanın her günü için vardiyalar ve molalar. Planlı süre molalar düşülerek hesaplanır; vardiya dışında makine KAPALI sayılır.
-- **Çıkışlar:** durum değiştiğinde ve istenirse belirli aralıklarla özet olarak Modbus TCP, OPC UA, MQTT, webhook, Slack / Teams ya da e-posta.
+- **Telefona duruş uyarısı:** makine ARIZA ya da DURUYOR durumunda 2 dakika kalınca (ayarlanır) Telegram'a "TORNA-3 durdu · ARIZA ışığı · 14:22", yeniden çalışınca "TORNA-3 tekrar çalışıyor · 12 dk durdu" gider. Aynı uyarı e-posta, webhook ve Slack / Teams ile de gönderilebilir. Bot anahtarı Windows'un veri korumasıyla (DPAPI) şifrelenip saklanır; ayar dosyasına ve günlüğe yazılmaz, ekranda yalnızca son dört karakteri görünür. Yalnızca canlı izlenen kameralar için çalışır.
+- **Çıkışlar:** durum değiştiğinde ve istenirse belirli aralıklarla özet olarak Modbus TCP, OPC UA, MQTT, webhook, Slack / Teams, e-posta ya da Telegram.
 - **Kameralar:** IP kamera ya da kayıt cihazı (RTSP, ONVIF), HTTP akışı ve video dosyası.
 
 Durumun öncelik kuralları tek bir yerde, `motor/durus_motor/durum.py` içindeki `ham_durum` işlevinde yazılıdır.
