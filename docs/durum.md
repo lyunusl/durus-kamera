@@ -15,7 +15,7 @@ Bu dosya neyin yapıldığını, neyin sınandığını, neyin sınanmadığın�
 | 3f7bebd | Kurulum: yeni AppId, sayfa sırası, önizleme derlemesi ve simge |
 | 03308f7 | Belgeler ve kalan adlar: README, ATIFLAR, açıklamalar |
 | 3bc0aeb | Telefona duruş uyarısı: Telegram çıkışı |
-| (son) | Durum belgesi; derlemeden pip başlatıcıları tamamen çıkarıldı |
+| ab19945 | Durum belgesi ve derleme düzeltmesi |
 
 ## Sınamalar
 
