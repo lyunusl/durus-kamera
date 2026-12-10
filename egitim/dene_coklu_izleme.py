@@ -28,7 +28,7 @@ from pathlib import Path
 
 sys.stdout.reconfigure(encoding="utf-8")
 kok = Path(__file__).resolve().parent.parent
-VERI = Path(tempfile.mkdtemp(prefix="yangin_coklu_izleme_"))
+VERI = Path(tempfile.mkdtemp(prefix="durus_coklu_izleme_"))
 os.environ["DURUS_KAMERA_VERI"] = str(VERI)
 os.environ.pop("KAMERA_SIFRE", None)
 os.environ.pop("DURUS_EN_COK_CANLI", None)

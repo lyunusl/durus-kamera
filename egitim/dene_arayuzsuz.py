@@ -81,7 +81,7 @@ def denetle(ad, kosul):
     print(("  geçti  " if kosul else "  KALDI  ") + ad, flush=True)
 
 
-gecici = Path(tempfile.mkdtemp(prefix="yangin-arayuzsuz-"))
+gecici = Path(tempfile.mkdtemp(prefix="durus-arayuzsuz-"))
 studio.KOSU_KLASORU = gecici / "veri" / "studio"
 studio.DURUM_DOSYASI = gecici / "veri" / "studio.json"
 studio.SABLON_KAYNAK = gecici / "durus-kamera.pmod"
@@ -110,7 +110,7 @@ motor = studio.bloklari_kur()
 bloklar = gecici / "marketplace" / "custom_blocks"
 dosyalar = sorted(p.name for p in bloklar.glob("*.py"))
 denetle("üç blok dosyası yazıldı", dosyalar == sorted(t["opCode"] + ".py" for t in studio_blok.TANIMLAR))
-ham = (bloklar / "YanginVideo.py").read_bytes()
+ham = (bloklar / "DurusVideo.py").read_bytes()
 denetle("Studio'nun ürettiği gibi CRLF satır sonu", b"\r\n" in ham and b"\n" not in ham.replace(b"\r\n", b""))
 denetle("motor yanına yerleşti, veri klasörü yazıldı", (motor / "durus_motor" / "__init__.py").exists() and (motor / "ayar.json").exists())
 damgalar = {p.name: p.stat().st_mtime_ns for p in bloklar.glob("*.py")}

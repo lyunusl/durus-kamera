@@ -18,7 +18,7 @@ from pathlib import Path
 
 sys.stdout.reconfigure(encoding="utf-8")
 kok = Path(__file__).resolve().parent.parent
-os.environ["DURUS_KAMERA_VERI"] = tempfile.mkdtemp(prefix="yangin_yerlesim_veri_")
+os.environ["DURUS_KAMERA_VERI"] = tempfile.mkdtemp(prefix="durus_yerlesim_veri_")
 sys.path.insert(0, str(kok))
 
 import studio  # noqa: E402
@@ -31,8 +31,8 @@ def denetle(ad, kosul):
     print(("  geçti  " if kosul else "  KALDI  ") + ad, flush=True)
 
 
-kaynak = Path(tempfile.mkdtemp(prefix="yangin_yerlesim_kaynak_"))
-hedef = Path(tempfile.mkdtemp(prefix="yangin_yerlesim_hedef_")) / "durus_engine"
+kaynak = Path(tempfile.mkdtemp(prefix="durus_yerlesim_kaynak_"))
+hedef = Path(tempfile.mkdtemp(prefix="durus_yerlesim_hedef_")) / "durus_engine"
 for ad, dosyalar in {"durus_motor": {"__init__.py": b"", "blok.py": b"x = 1\n", "alt/izle.py": b"y = 2\n"},
                      "modeller": {"buyuk.onnx": os.urandom(1_300_000), "kucuk.onnx": os.urandom(4000)},
                      "deps": {"onnxruntime/capi/kitaplik.pyd": os.urandom(50_000), "onnxruntime/__init__.py": b"# ort\n"}}.items():
@@ -123,7 +123,7 @@ else:
     print("  atlandı  dosya kilidi sınaması yalnızca Windows'ta çalışır", flush=True)
 
 print("Kaynak koddan: modeller motor/modeller gibi tek klasörden (yollar.MODELLER)")
-etkin = Path(tempfile.mkdtemp(prefix="yangin_yerlesim_modeller_"))
+etkin = Path(tempfile.mkdtemp(prefix="durus_yerlesim_modeller_"))
 (etkin / "community-paket.json").write_bytes(b'{"id": "00"}')
 (etkin / "goruntu-00.dll").write_bytes(os.urandom(3000))
 studio.yollar.MODELLER = studio.yollar.PAKET_MODELLER = etkin
@@ -146,8 +146,8 @@ import hashlib  # noqa: E402
 
 import studio_kurulum  # noqa: E402
 
-guvenilir = Path(tempfile.mkdtemp(prefix="yangin_paket_"))
-veri = Path(tempfile.mkdtemp(prefix="yangin_veri_")) / "modeller"
+guvenilir = Path(tempfile.mkdtemp(prefix="durus_paket_"))
+veri = Path(tempfile.mkdtemp(prefix="durus_veri_")) / "modeller"
 veri.mkdir()
 DLL = "goruntu-" + "ab" * 16 + ".dll"
 guvenilir_json, guvenilir_dll = b'{"id": "' + b"ab" * 16 + b'", "fixture": false}', os.urandom(4000)

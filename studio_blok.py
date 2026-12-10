@@ -7,12 +7,12 @@ Studio'nun kendi ortamına hiçbir paket kurulmaz; motorun ek kütüphaneleri sy
 from __future__ import annotations
 
 MOTOR_KLASORU = "durus_engine"  # Studio'nun custom_blocks klasörünün kardeşi
-VIDEO_OP = "YanginVideo"
-VIDEO_BASLIK = "Yangın Video"
-ALGILA_OP = "YanginAlgilama"
-ALGILA_BASLIK = "Yangın Algılama"
-KURALLAR_OP = "YanginKurallar"
-KURALLAR_BASLIK = "Yangın Kurallar"
+VIDEO_OP = "DurusVideo"
+VIDEO_BASLIK = "Duruş Video"
+ALGILA_OP = "DurusAlgilama"
+ALGILA_BASLIK = "Duruş Algılama"
+DURUM_OP = "DurusDurum"
+DURUM_BASLIK = "Duruş Durum"
 
 # Üç blokta da aynı: motoru bul, sürümü değiştiyse yeniden yükle.
 _YUKLE = """\
@@ -24,7 +24,7 @@ if klasor is None:
     else:
         klasor = os.path.join(os.environ.get('APPDATA', ''), 'AugeLab Studio', 'marketplace', 'durus_engine')
     if not os.path.isdir(os.path.join(klasor, 'durus_motor')):
-        outputs['Durum'] = 'hata: motor bulunamadi (Yangin Kamera panelini bir kez acin)'
+        outputs['Durum'] = 'hata: motor bulunamadi (Durus Kamera panelini bir kez acin)'
         return
     for p in (klasor, os.path.join(klasor, 'deps')):
         if os.path.isdir(p) and p not in sys.path:
@@ -74,47 +74,43 @@ outputs['Bitti'] = bitti
 outputs['Durum'] = durum
 """
 
-# Tespitler çıkışı varsayılan olarak "hata" değeridir (boş liste "alev ve duman yok" demektir): motor yüklenemezse ya da
-# blok beklenmedik bir hata verirse Yangın Kurallar bunu görür, kural değerlendirmez ve panele hata bırakır.
+# Tespitler çıkışı varsayılan olarak "hata" değeridir (boş liste "kişi yok" demektir): motor yüklenemezse ya da blok
+# beklenmedik bir hata verirse Duruş Durum operatör bölgesini "bilinmiyor" sayar; lamba ve hareket çalışmaya devam eder.
 ALGILA_KODU = """\
-outputs['Tespitler'] = '{"hata": "Yangin Algilama calismadi"}'
+outputs['Tespitler'] = '{"hata": "Durus Algilama calismadi"}'
 outputs['Durum'] = ''
 """ + _YUKLE + """\
 try:
     tespitler, durum = blok.algila(state['durum'], inputs['Image'], inputs['Kamera'] or '', inputs['Zaman'])
 except Exception as exc:
-    outputs['Tespitler'] = '{"hata": "Yangin Algilama: %s"}' % type(exc).__name__
+    outputs['Tespitler'] = '{"hata": "Durus Algilama: %s"}' % type(exc).__name__
     outputs['Durum'] = 'hata: %s: %s' % (type(exc).__name__, exc)
     return
 outputs['Tespitler'] = tespitler
 outputs['Durum'] = durum
 """
 
-KURALLAR_KODU = """\
-outputs['Image'] = None
-outputs['Alarm'] = False
-outputs['Risk'] = 0
-outputs['Olaylar'] = '[]'
+DURUM_KODU = """outputs['Image'] = None
+outputs['Makine'] = ''
+outputs['Sure'] = 0
+outputs['Parca'] = '[]'
 outputs['Durum'] = ''
-outputs['Yeni Olay'] = False
-outputs['Alarm Yaz'] = False
-""" + _YUKLE + """\
-try:
-    goruntu, alarm, risk, olaylar, durum, yeni, yaz = blok.kurallar(state['durum'], inputs['Image'], inputs['Tespitler'] or '[]', inputs['Kamera'] or '', inputs['Zaman'], bool(inputs['Bitti']))
+outputs['Degisti'] = False
+""" + _YUKLE + """try:
+    goruntu, makine, sure, parca, durum, degisti = blok.durum(state['durum'], inputs['Image'], inputs['Tespitler'] or '[]', inputs['Kamera'] or '', inputs['Zaman'], bool(inputs['Bitti']))
 except Exception as exc:
     outputs['Durum'] = 'hata: %s: %s' % (type(exc).__name__, exc)
     return
 outputs['Image'] = goruntu
-outputs['Alarm'] = alarm
-outputs['Risk'] = risk
-outputs['Olaylar'] = olaylar
+outputs['Makine'] = makine
+outputs['Sure'] = sure
+outputs['Parca'] = parca
 outputs['Durum'] = durum
-outputs['Yeni Olay'] = yeni
-outputs['Alarm Yaz'] = yaz
+outputs['Degisti'] = degisti
 """
 
 VIDEO = {
-    "resolverKey": "yangin_video",
+    "resolverKey": "durus_video",
     "name": VIDEO_OP,
     "opCode": VIDEO_OP,
     "title": VIDEO_BASLIK,
@@ -133,16 +129,15 @@ VIDEO = {
 }
 
 ALGILA = {
-    "resolverKey": "yangin_algilama",
+    "resolverKey": "durus_algilama",
     "name": ALGILA_OP,
     "opCode": ALGILA_OP,
     "title": ALGILA_BASLIK,
     "kind": "computation",
     "description": (
-        "Alev ve duman tespiti. ONNX modelini marketplace/durus_engine klasöründen çalıştırır; saniyede en çok iki kareyi "
-        "analiz eder, aradaki karelerde son tespitleri yineler. Güven eşiğini 'Kamera' girişindeki kamera kodunun ayarı "
-        "belirler; 'Zaman' Yangın Video'dan gelir. Çıkış: JSON {sira, tespitler: [{s: alev | duman, b: [x1, y1, x2, y2], "
-        "p: güven}]} ve durum."
+        "Kişi tespiti (operatör bölgesi ve kayıtlı karelerde kişi gizleme). ONNX modelini marketplace/durus_engine "
+        "klasöründen çalıştırır; saniyede en çok iki kareyi analiz eder, aradaki karelerde son tespitleri yineler. 'Zaman' "
+        "Duruş Video'dan gelir. Çıkış: JSON {sira, tespitler: [{s: kisi, b: [x1, y1, x2, y2], p: güven}]} ve durum."
     ),
     "imports": ["sys", "os", "importlib"],
     "inputs": [{"name": "Image", "type": "ImageAny"}, {"name": "Kamera", "type": "String"}, {"name": "Zaman", "type": "Number"}],
@@ -151,28 +146,27 @@ ALGILA = {
     "processCode": ALGILA_KODU,
 }
 
-KURALLAR = {
-    "resolverKey": "yangin_kurallar",
-    "name": KURALLAR_OP,
-    "opCode": KURALLAR_OP,
-    "title": KURALLAR_BASLIK,
+DURUM = {
+    "resolverKey": "durus_durum",
+    "name": DURUM_OP,
+    "opCode": DURUM_OP,
+    "title": DURUM_BASLIK,
     "kind": "computation",
     "description": (
-        "Yangın kuralları: alev ve duman tespitlerini kayan bir zaman penceresinde değerlendirir, kameranın bölgelerini ve "
-        "kurallarını uygular. Çıkışlar: işaretli görüntü; Alarm (önemli olay sürerken True); Risk (0-25); başlayan olaylar "
-        "(JSON); durum; Yeni Olay; Alarm Yaz (alarm değişince ve 5 sn'de bir True). Zaman ve Bitti, Yangın Video'dan gelir."
+        "Makine durumu: ışık kulesinin lambaları, hareket bölgeleri ve operatör bölgesinden ÇALIŞIYOR, BEKLİYOR, ARIZA, "
+        "DURUYOR, KAPALI ya da BİLİNMİYOR çıkarır (5 sn debounce). Çıkışlar: işaretli görüntü; durum kodu; durumun süresi "
+        "(sn); başlayan parça (JSON); durum metni; Degisti (durum değişince True). Zaman ve Bitti, Duruş Video'dan gelir."
     ),
     "imports": ["sys", "os", "importlib"],
     "inputs": [{"name": "Image", "type": "ImageAny"}, {"name": "Tespitler", "type": "String"}, {"name": "Kamera", "type": "String"},
                {"name": "Zaman", "type": "Number"}, {"name": "Bitti", "type": "Boolean"}],
-    "outputs": [{"name": "Image", "type": "ImageAny"}, {"name": "Alarm", "type": "Boolean"}, {"name": "Risk", "type": "Number"},
-                {"name": "Olaylar", "type": "String"}, {"name": "Durum", "type": "String"}, {"name": "Yeni Olay", "type": "Boolean"},
-                {"name": "Alarm Yaz", "type": "Boolean"}],
+    "outputs": [{"name": "Image", "type": "ImageAny"}, {"name": "Makine", "type": "String"}, {"name": "Sure", "type": "Number"},
+                {"name": "Parca", "type": "String"}, {"name": "Durum", "type": "String"}, {"name": "Degisti", "type": "Boolean"}],
     "parameters": [],
-    "processCode": KURALLAR_KODU,
+    "processCode": DURUM_KODU,
 }
 
-TANIMLAR = [VIDEO, ALGILA, KURALLAR]
+TANIMLAR = [VIDEO, ALGILA, DURUM]
 
 
 def imza() -> str:

@@ -68,7 +68,7 @@ class ModelLisansTest(unittest.TestCase):
             self.assertIsNone(oturum._oturum)
 
     def test_paket_isareti_duz_modele_ustun_gelir(self):
-        with TemporaryDirectory(prefix="yangin-paket-sinama-") as gecici:
+        with TemporaryDirectory(prefix="durus-paket-sinama-") as gecici:
             klasor = Path(gecici)
             yol = klasor / katalog.MODEL_DOSYASI
             self.assertFalse(katalog.model_var(str(yol)))
