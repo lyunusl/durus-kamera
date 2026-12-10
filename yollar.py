@@ -1,7 +1,7 @@
 """Klasörler ve programla gelen dosyalar.
 
 KAYNAK: programla gelen dosyalar (web sayfaları, motor, örnekler). Exe'de geçici açılma klasörü.
-VERI:   kullanıcının verisi (ayarlar, veritabanı, klipler). Exe'de %LOCALAPPDATA%\\DurusKamera,
+VERI:   kullanıcının verisi (ayarlar, veritabanı, kareler). Exe'de %LOCALAPPDATA%\\DurusKamera,
         kaynak koddan çalışırken proje içindeki veri/ klasörü. DURUS_KAMERA_VERI ortam değişkeniyle değiştirilebilir.
 """
 from __future__ import annotations

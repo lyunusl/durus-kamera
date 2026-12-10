@@ -6,7 +6,7 @@ klasörünün yanındadır ve şunları içerir:
   durus_motor/   bu paket
   modeller/       model dosyası ya da korumalı paket girdileri
   deps/           Studio'da olmayan kütüphaneler (onnxruntime)
-  ayar.json       {"veri": "<panelin veri klasörü>"}  (kamera ayarları, kuyruk ve klipler orada)
+  ayar.json       {"veri": "<panelin veri klasörü>"}  (kamera ayarları, kuyruk ve kareler orada)
 """
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ MODEL_YOLU = os.path.join(KOK, "modeller", katalog.MODEL_DOSYASI)
 # kimliğini bu ortam değişkenleriyle verir. Şablondaki "Duruş Kamera Kodu" girişi o zaman yok sayılır.
 ORTAM_KAMERA = "DURUS_KAMERA"        # "kod#koşu"
 ORTAM_ADRES = "DURUS_KAMERA_ADRES"   # canlı kameranın akış adresi (şifre içerebilir: dosyaya yazılmaz)
-ORTAM_DUR = "DURUS_DUR"              # bu dosya oluşunca akış biter: açık olaylar kapanış kaydı bırakır
+ORTAM_DUR = "DURUS_DUR"              # bu dosya oluşunca akış biter: açık parça kapanış kaydı bırakır
 ORTAM_DENEME_SONUC = "DURUS_DENEME_SONUC"  # deneme koşusunda modelin açılıp açılmadığı bu dosyaya yazılır
 DENEME_KOD = "_deneme"                # panelin lisans kontrolü: kamera yok, siyah kare ile model (ve lisans) sınanır
 ANALIZ_ARALIGI = 1.0   # saniye: kişi tespiti en çok bu sıklıkla yapılır (operatör ve kişi gizleme için yeterli)
@@ -138,7 +138,7 @@ class _CanliOkuyucu:
 
 
 def _durduruldu() -> bool:
-    """Panel arayüzsüz koşuyu durdururken önce bu dosyayı oluşturur: akış "bitti" olur, açık olaylar kapanır."""
+    """Panel arayüzsüz koşuyu durdururken önce bu dosyayı oluşturur: akış "bitti" olur, açık parça kapanır."""
     dur = os.environ.get(ORTAM_DUR)
     return bool(dur) and os.path.exists(dur)
 

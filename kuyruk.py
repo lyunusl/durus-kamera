@@ -145,13 +145,13 @@ def bosalsin(kod: str, en_cok: float | None = None, sakin: float = 1.5) -> bool:
         time.sleep(max(0.0, min(0.2, son - time.monotonic())))
 
 
-def surekli(dur: threading.Event, yeni_olay=None) -> None:
-    """Arka plan döngüsü: kuyruğu saniyede bir boşaltır; `yeni_olay(parçalar)` çıkışları tetikler."""
+def surekli(dur: threading.Event, yeni_parca=None) -> None:
+    """Arka plan döngüsü: kuyruğu saniyede bir boşaltır; `yeni_parca(parçalar)` çıkışları tetikler."""
     while not dur.is_set():
         try:
             yeni = al()
-            if yeni and yeni_olay is not None:
-                yeni_olay(yeni)
+            if yeni and yeni_parca is not None:
+                yeni_parca(yeni)
         except Exception:
             import sys
             import traceback

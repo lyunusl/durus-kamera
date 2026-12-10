@@ -4,4 +4,4 @@
 pymodbus==3.16.2
 amqtt==0.12.1
 aiosmtpd==1.4.6
-# Model dönüştürme betiği (egitim/darknet_onnx.py) ayrıca torch ve onnx gerektirir; burada kurulmaz.
+# Kişi modelini üreten betik (egitim/model_disari.py) ultralytics ve torch gerektirir; ayrı bir ortamda çalıştırılır, burada kurulmaz.
