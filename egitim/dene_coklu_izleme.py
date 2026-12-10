@@ -3,7 +3,7 @@
   python egitim/dene_coklu_izleme.py
 
 AugeLab Studio çalıştırılmaz: studio.sahne_kur / yeni_kosu / kamera_adresi / calistir / durdur sahte işlevlerle değiştirilir
-(dene_is_akisi.py'deki gibi); model hiç açılmaz. Veri klasörü geçicidir (YANGIN_KAMERA_VERI). Denetlenenler:
+(dene_is_akisi.py'deki gibi); model hiç açılmaz. Veri klasörü geçicidir (DURUS_KAMERA_VERI). Denetlenenler:
   - iki kamera aynı anda izlenir; her biri kendi işi, kendi koşusu, kendi durdurma ve hata yolu
   - en çok EN_COK_CANLI kamera (Türkçe ileti); aynı kamera iki kez başlamaz; video dosyası canlı izlenmez
   - tek seferlik işler (bağlantı denemesi, video analizi) izlemeyi engellemez, izleme de onları; kendi aralarında birer birer
@@ -29,9 +29,9 @@ from pathlib import Path
 sys.stdout.reconfigure(encoding="utf-8")
 kok = Path(__file__).resolve().parent.parent
 VERI = Path(tempfile.mkdtemp(prefix="yangin_coklu_izleme_"))
-os.environ["YANGIN_KAMERA_VERI"] = str(VERI)
+os.environ["DURUS_KAMERA_VERI"] = str(VERI)
 os.environ.pop("KAMERA_SIFRE", None)
-os.environ.pop("YANGIN_EN_COK_CANLI", None)
+os.environ.pop("DURUS_EN_COK_CANLI", None)
 sys.path.insert(0, str(kok))
 
 import yollar  # noqa: E402
@@ -300,12 +300,12 @@ denetle("geçici hatalar ilgilenme gerektirmez (çöküş, model kaydı, kuyruk)
             "sihirbazından kontrol edin; ayrıntı: x.log", uygulama.KUYRUK_BOSALMADI)))
 # motorun kuyruktan bildirdiği tespit hataları: açık listeyle (motorun kendi metinleri)
 sys.path.insert(0, str(kok / "motor"))
-from yangin_motor.community_model import _MESAJ as MOTOR_MESAJ  # noqa: E402
+from durus_motor.community_model import _MESAJ as MOTOR_MESAJ  # noqa: E402
 
 denetle("motor: model açılamadı ve lisans hataları ilgilenme gerektirir",
         all(uygulama.motor_hatasi_mudahale(n) for n in (
             "model yüklenemedi: FileNotFoundError: yok.onnx", "lisans: Studio lisansı etkin değil", MOTOR_MESAJ[1], MOTOR_MESAJ[2],
-            MOTOR_MESAJ[4], "Model bileşeni açılamadı. Yangın Kamera kurulumunu yeniden indirin.")))
+            MOTOR_MESAJ[4], "Model bileşeni açılamadı. Duruş Kamera kurulumunu yeniden indirin.")))
 GECICI_MOTOR = ("tespit çalışmadı: RuntimeError", "tespitler okunamadı", "kamera ayarı okunamadı (s1)", "bilinmiyor", MOTOR_MESAJ[3],
                 "hiç görülmemiş yeni bir neden")
 denetle("motor: geçersiz ya da okunamayan tespit çıktısı, tek kare hatası, bilinmeyen neden geçicidir",

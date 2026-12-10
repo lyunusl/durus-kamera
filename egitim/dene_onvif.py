@@ -24,7 +24,7 @@ from pathlib import Path
 
 sys.stdout.reconfigure(encoding="utf-8")
 kok = Path(__file__).resolve().parent.parent
-os.environ["YANGIN_KAMERA_VERI"] = tempfile.mkdtemp(prefix="yangin_onvif_")  # panelin veri klasörü yerine geçici klasör
+os.environ["DURUS_KAMERA_VERI"] = tempfile.mkdtemp(prefix="yangin_onvif_")  # panelin veri klasörü yerine geçici klasör
 sys.path.insert(0, str(kok))
 
 import kamera  # noqa: E402

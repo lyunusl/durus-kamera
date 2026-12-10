@@ -1,4 +1,4 @@
-"""kurulum/yangin-kamera.ico dosyasını çizer (depoda ikili çizim tutulmasın diye): koyu zemin üstünde kırmızı alev ve
+"""kurulum/durus-kamera.ico dosyasını çizer (depoda ikili çizim tutulmasın diye): koyu zemin üstünde kırmızı alev ve
 içinde turuncu çekirdek. Panelin renkleriyle aynıdır (--ray #17110f, --vurgu #e0260f, --alev #ffa41f).
 
   python kurulum/simge.py
@@ -37,6 +37,6 @@ d.rounded_rectangle((32, 32, S - 32, S - 32), radius=224, fill=(23, 17, 15))
 d.polygon(alev(S // 2, 150, 880, 560), fill=(224, 38, 15))
 d.polygon(alev(S // 2 + 6, 500, 850, 300), fill=(255, 164, 31))
 
-out = Path(__file__).with_name("yangin-kamera.ico")
+out = Path(__file__).with_name("durus-kamera.ico")
 img.resize((256, 256), Image.LANCZOS).save(out, sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
 print(out)

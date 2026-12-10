@@ -1,4 +1,4 @@
-"""Yangın Kamera: çift tıklayınca veri klasörünü kurar, yerel sunucuyu başlatır ve tarayıcıda açar.
+"""Duruş Kamera: çift tıklayınca veri klasörünü kurar, yerel sunucuyu başlatır ve tarayıcıda açar.
 
 Sunucu varsayılan olarak yalnızca 127.0.0.1'i dinler. Ayarlar'da ağ erişimi açılırsa bütün ağ arayüzlerini dinler;
 ağdan gelen istekler yalnızca API anahtarıyla /api/v1/... adreslerini okuyabilir (olay klipleri ve kareleri dahil).
@@ -32,7 +32,7 @@ from urllib.parse import parse_qsl, unquote, urlparse
 
 import yollar
 
-VARSAYILAN_PORT = 8790
+VARSAYILAN_PORT = 8850
 KOD_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,39}$")
 TURLER = {
     ".html": "text/html; charset=utf-8", ".json": "application/json; charset=utf-8", ".jpg": "image/jpeg",
@@ -125,7 +125,7 @@ IS_KILIDI = threading.Lock()
 # Program kapanmaya başlayınca IS_KILIDI ve _IZLEME_KILIDI birlikte tutulurken kurulur: ondan sonra yeni iş, yeni izleme ya da
 # izleme isteği kabul edilmez.
 KAPANIYOR = threading.Event()
-KAPANIYOR_METNI = "Yangın Kamera kapanıyor; yeni iş başlatılamaz."
+KAPANIYOR_METNI = "Duruş Kamera kapanıyor; yeni iş başlatılamaz."
 
 
 def is_baslat(tur: str, baslik: str, fn, *args) -> tuple[bool, str]:
@@ -615,9 +615,9 @@ def _en_cok_canli() -> int:
     """Aynı anda en çok kaç kamera canlı izlenir. Her kamera ayrı bir Studio süreci açar ve yangın modelini (yaklaşık 210 MB)
     kendi belleğine yükler; analiz kamera başına saniyede yaklaşık iki karedir. Varsayılan Raf Kamera'nınkiyle aynı (8): Yangın
     kamera başına tek model çalıştırır (Raf iki), yükü daha az olmalıdır; gerçek Studio'da çok kameralı yük ölçülmedi.
-    Bilgisayara göre YANGIN_EN_COK_CANLI ortam değişkeniyle değiştirilir."""
+    Bilgisayara göre DURUS_EN_COK_CANLI ortam değişkeniyle değiştirilir."""
     try:
-        return max(1, int(os.environ.get("YANGIN_EN_COK_CANLI") or 8))
+        return max(1, int(os.environ.get("DURUS_EN_COK_CANLI") or 8))
     except ValueError:
         return 8
 
@@ -644,7 +644,7 @@ _MUDAHALE_DESENLERI = [re.compile(d, re.I) for d in (
     r"şifresi girilmedi", r"Şifre bekleniyor", r"\b401\b", r"unauthori[sz]ed", r"authentication failed", r"kimlik doğrulama",
     r"şifre(si)? yanlış", r"desteklenmiyor", r"Canlı izleme IP kamera")]
 # Motorun "tespit çalışmıyor" kaydındaki nedenlerden YALNIZCA bunlar kullanıcı gerektirir: model açılamadı ya da lisans
-# (motor/yangin_motor/blok.py ve community_model.py metinleri). Geri kalan her neden geçicidir ve artan beklemeyle yeniden
+# (motor/durus_motor/blok.py ve community_model.py metinleri). Geri kalan her neden geçicidir ve artan beklemeyle yeniden
 # denenir: tek karede tespit çalışmadı, tespit çıktısı okunamadı, kamera ayarı o an okunamadı, Studio lisans durumu bir kez
 # okunamadı, "bilinmiyor" ve listede olmayan her yeni neden.
 MOTOR_MUDAHALE_NEDENLERI = (
@@ -768,7 +768,7 @@ def izleme_baslat(kod: str, sifre: str | None = None, istek: bool = True) -> tup
             return False, f"{ad} kodunda video ya da örnek analizi sürüyor; bitince izleme başlatılabilir."
         calisan = sum(1 for i in IZLEMELER.values() if i.durum == "calisiyor")
         if calisan >= EN_COK_CANLI:
-            return False, (f"Aynı anda en çok {EN_COK_CANLI} kamera canlı izlenebilir (sınır YANGIN_EN_COK_CANLI ortam "
+            return False, (f"Aynı anda en çok {EN_COK_CANLI} kamera canlı izlenebilir (sınır DURUS_EN_COK_CANLI ortam "
                            "değişkeniyle değiştirilir). Önce bir kameranın izlemesini durdurun.")
         if istek:
             try:
@@ -948,7 +948,7 @@ def model_kilidi() -> dict:
         return kurallar.model_kilidi(str(yollar.PAKET_MODELLER))
     # Exe, korumalı paket: işaret ve DLL programla gelen kopyadan; model veri klasöründen ve yalnızca bu süreçte
     # SHA-256 ile doğrulanmışsa (Studio'ya giden görünüm: studio_kurulum.motor_modelleri).
-    from yangin_motor import community_model as cm
+    from durus_motor import community_model as cm
 
     sonuc = {"sifreli": True, "community": True}
     try:
@@ -1145,7 +1145,7 @@ class Sunucu(ThreadingHTTPServer):
 
 
 class Istek(BaseHTTPRequestHandler):
-    server_version = "YanginKamera"
+    server_version = "DurusKamera"
     sys_version = ""
 
     def log_message(self, *a):  # konsolu istek satırlarıyla doldurma
@@ -1601,7 +1601,7 @@ def kapanis_temizligi(is_bekle_sn: float = 20.0) -> None:
 
 def kapat(sunucu) -> None:
     time.sleep(0.4)
-    print("Yangın Kamera kapatılıyor.", flush=True)
+    print("Duruş Kamera kapatılıyor.", flush=True)
     kapanis_temizligi()
     sunucu.shutdown()
 
@@ -1610,7 +1610,7 @@ def kapat(sunucu) -> None:
 
 
 def calisiyor_mu(port: int) -> bool:
-    """Bu portta zaten bir Yangın Kamera çalışıyor mu?"""
+    """Bu portta zaten bir Duruş Kamera çalışıyor mu?"""
     try:
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/durum", timeout=2) as r:
             return json.loads(r.read().decode("utf-8")).get("uygulama") == yollar.UYGULAMA
@@ -1645,14 +1645,14 @@ def main() -> None:
     if calisiyor_mu(a.port):
         splash_kapat()
         url = f"http://127.0.0.1:{a.port}/"
-        print(f"Yangın Kamera zaten çalışıyor: {url}")
+        print(f"Duruş Kamera zaten çalışıyor: {url}")
         if not a.tarayici_yok:
             webbrowser.open(url)
         time.sleep(2)
         return
 
     sys.stdout, sys.stderr = YON_OUT, YON_ERR
-    print(f"Yangın Kamera {yollar.SURUM}")
+    print(f"Duruş Kamera {yollar.SURUM}")
     if yollar.hazirla():
         print("İlk kurulum: veri klasörü hazırlandı.")
     if yollar.DONDURULMUS:  # algılama modeli arka planda bir kez SHA-256 ile doğrulanır; yoksa ya da bozuksa indirilir
@@ -1673,7 +1673,7 @@ def main() -> None:
         except OSError:
             if calisiyor_mu(port):
                 splash_kapat()
-                print(f"Yangın Kamera zaten çalışıyor: http://127.0.0.1:{port}/")
+                print(f"Duruş Kamera zaten çalışıyor: http://127.0.0.1:{port}/")
                 if not a.tarayici_yok:
                     webbrowser.open(f"http://127.0.0.1:{port}/")
                 time.sleep(2)

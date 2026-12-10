@@ -19,7 +19,7 @@ from pathlib import Path
 sys.stdout.reconfigure(encoding="utf-8")
 kok = Path(__file__).resolve().parent.parent
 veri = Path(tempfile.mkdtemp(prefix="yangin_ornekler_"))
-os.environ["YANGIN_KAMERA_VERI"] = str(veri)
+os.environ["DURUS_KAMERA_VERI"] = str(veri)
 sys.path.insert(0, str(kok))
 sys.path.insert(0, str(kok / "motor"))
 
@@ -29,7 +29,7 @@ import depo  # noqa: E402
 import kuyruk  # noqa: E402
 import rapor  # noqa: E402
 import yollar  # noqa: E402
-from yangin_motor import blok, katalog  # noqa: E402
+from durus_motor import blok, katalog  # noqa: E402
 
 if not (kok / "motor" / "modeller" / katalog.MODEL_DOSYASI).is_file():
     raise SystemExit("Düz model dosyası yok: motor/modeller/" + katalog.MODEL_DOSYASI)

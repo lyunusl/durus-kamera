@@ -6,24 +6,24 @@ from PyInstaller.utils.hooks import collect_submodules
 root = Path(SPECPATH).parent
 # Hazır sahne: Studio sahneleri şifreli kaydettiği için bir kez Studio'da kurulup kaydedilir (kurulum/sablon.py).
 # Depoda tutulmaz (.gitignore: *.pmod); exe'ye girer ve panel onu arayüzsüz çalıştırır.
-sahne = root / "kurulum" / "sahne" / "yangin-kamera.pmod"
+sahne = root / "kurulum" / "sahne" / "durus-kamera.pmod"
 if not sahne.is_file():
     raise SystemExit(f"Hazır sahne yok: {sahne}. kurulum/sablon.py ile üretip Studio'da Farklı Kaydet ile kaydedin.")
 MODEL = "yangin-duman-512.onnx"
 data = [
     (str(sahne), "kurulum/sahne"),
     (str(root / "web"), "web"),
-    (str(root / "motor" / "yangin_motor"), "motor/yangin_motor"),
+    (str(root / "motor" / "durus_motor"), "motor/durus_motor"),
     (str(root / "motor" / "deps"), "motor/deps"),
     (str(root / "LICENSE"), "."),
     (str(root / "ATIFLAR.md"), "."),
 ]
 if (root / "ornekler").is_dir():  # örnek videolar ve ayarları (yoksa program örneksiz açılır)
     data.append((str(root / "ornekler"), "ornekler"))
-kip = os.environ.get("YANGIN_MODEL_PAKETI", "").strip().lower()
+kip = os.environ.get("DURUS_MODEL_PAKETI", "").strip().lower()
 if kip == "community":
     # Korumalı paket: model yalnızca AugeLab Studio'nun içinde, etkin lisansla açılır. Düz model de şifreli model de exe'ye girmez.
-    paket = Path(os.environ.get("YANGIN_COMMUNITY_MODEL_KLASORU") or root / "kurulum" / "community-modeller")
+    paket = Path(os.environ.get("DURUS_COMMUNITY_MODEL_KLASORU") or root / "kurulum" / "community-modeller")
     isaret = paket / "community-paket.json"
     try:
         bildirim = json.loads(isaret.read_text(encoding="ascii"))
@@ -53,14 +53,14 @@ elif kip == "":
         raise SystemExit(f"Model dosyası yok: {duz}")
     data.append((str(duz), "motor/modeller"))
 else:
-    raise SystemExit(f"Bilinmeyen YANGIN_MODEL_PAKETI: {kip} (community ya da boş)")
+    raise SystemExit(f"Bilinmeyen DURUS_MODEL_PAKETI: {kip} (community ya da boş)")
 
 a = Analysis(
     [str(root / "uygulama.py")],
     pathex=[str(root), str(root / "motor")],
     datas=data,
     hiddenimports=(
-        collect_submodules("yangin_motor")
+        collect_submodules("durus_motor")
     ),
     excludes=["torch", "tensorflow", "matplotlib", "pytest"],
 )
@@ -92,8 +92,8 @@ for _ad, _yol, _tur in a.binaries:
 pyz = PYZ(a.pure)
 exe = EXE(
     pyz, a.scripts, a.binaries, a.datas, [],
-    name="YanginKamera-community" if kip == "community" else "YanginKamera",
+    name="DurusKamera-community" if kip == "community" else "DurusKamera",
     console=True,
     upx=False,
-    icon=str(root / "kurulum" / "yangin-kamera.ico"),  # kurulum/simge.py çizer
+    icon=str(root / "kurulum" / "durus-kamera.ico"),  # kurulum/simge.py çizer
 )

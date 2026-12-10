@@ -1,12 +1,12 @@
-"""Yangın Kamera'nın AugeLab Studio'ya kaydettiği özel bloklar.
+"""Duruş Kamera'nın AugeLab Studio'ya kaydettiği özel bloklar.
 
 Studio her bloğun dosyasını bu tanımlardan kendisi üretir (node.custom.create). Bloklar incedir: asıl iş, Studio'nun özel
-blok klasörünün yanına konan "yangin_engine" klasöründeki yangin_motor paketindedir (model ve onnxruntime de orada).
+blok klasörünün yanına konan "durus_engine" klasöründeki durus_motor paketindedir (model ve onnxruntime de orada).
 Studio'nun kendi ortamına hiçbir paket kurulmaz; motorun ek kütüphaneleri sys.path'in SONUNA eklenir.
 """
 from __future__ import annotations
 
-MOTOR_KLASORU = "yangin_engine"  # Studio'nun custom_blocks klasörünün kardeşi
+MOTOR_KLASORU = "durus_engine"  # Studio'nun custom_blocks klasörünün kardeşi
 VIDEO_OP = "YanginVideo"
 VIDEO_BASLIK = "Yangın Video"
 ALGILA_OP = "YanginAlgilama"
@@ -20,10 +20,10 @@ klasor = state.get('klasor')
 if klasor is None:
     here = globals().get('__file__')
     if here:
-        klasor = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(here))), 'yangin_engine')
+        klasor = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(here))), 'durus_engine')
     else:
-        klasor = os.path.join(os.environ.get('APPDATA', ''), 'AugeLab Studio', 'marketplace', 'yangin_engine')
-    if not os.path.isdir(os.path.join(klasor, 'yangin_motor')):
+        klasor = os.path.join(os.environ.get('APPDATA', ''), 'AugeLab Studio', 'marketplace', 'durus_engine')
+    if not os.path.isdir(os.path.join(klasor, 'durus_motor')):
         outputs['Durum'] = 'hata: motor bulunamadi (Yangin Kamera panelini bir kez acin)'
         return
     for p in (klasor, os.path.join(klasor, 'deps')):
@@ -41,13 +41,13 @@ if state.get('blok') is None or state.get('damga') != damga:
             imza = f.read()
     except OSError:
         pass
-    eski = sys.modules.get('yangin_motor')
+    eski = sys.modules.get('durus_motor')
     if eski is not None and getattr(eski, '_imza', None) != imza:
-        for ad in [m for m in sys.modules if m == 'yangin_motor' or m.startswith('yangin_motor.')]:
+        for ad in [m for m in sys.modules if m == 'durus_motor' or m.startswith('durus_motor.')]:
             del sys.modules[ad]
     try:
-        state['blok'] = importlib.import_module('yangin_motor.blok')
-        sys.modules['yangin_motor']._imza = imza
+        state['blok'] = importlib.import_module('durus_motor.blok')
+        sys.modules['durus_motor']._imza = imza
     except Exception as exc:
         state['blok'] = None
         outputs['Durum'] = 'hata: motor yuklenemedi: %s: %s' % (type(exc).__name__, exc)
@@ -139,7 +139,7 @@ ALGILA = {
     "title": ALGILA_BASLIK,
     "kind": "computation",
     "description": (
-        "Alev ve duman tespiti. ONNX modelini marketplace/yangin_engine klasöründen çalıştırır; saniyede en çok iki kareyi "
+        "Alev ve duman tespiti. ONNX modelini marketplace/durus_engine klasöründen çalıştırır; saniyede en çok iki kareyi "
         "analiz eder, aradaki karelerde son tespitleri yineler. Güven eşiğini 'Kamera' girişindeki kamera kodunun ayarı "
         "belirler; 'Zaman' Yangın Video'dan gelir. Çıkış: JSON {sira, tespitler: [{s: alev | duman, b: [x1, y1, x2, y2], "
         "p: güven}]} ve durum."

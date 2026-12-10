@@ -29,13 +29,13 @@ def yaz(**o):
     print(json.dumps(o), flush=True)
 kayit = os.path.join(os.getcwd(), "sahte-ortam.json")
 with open(kayit, "a", encoding="utf-8") as f:
-    f.write(json.dumps({"arg": arg, "kamera": os.environ.get("YANGIN_KAMERA"), "adres": os.environ.get("YANGIN_KAMERA_ADRES"),
-                        "dur": os.environ.get("YANGIN_DUR"), "cv_log": os.environ.get("OPENCV_LOG_LEVEL"),
+    f.write(json.dumps({"arg": arg, "kamera": os.environ.get("DURUS_KAMERA"), "adres": os.environ.get("DURUS_KAMERA_ADRES"),
+                        "dur": os.environ.get("DURUS_DUR"), "cv_log": os.environ.get("OPENCV_LOG_LEVEL"),
                         "ff_log": os.environ.get("OPENCV_FFMPEG_LOGLEVEL")}) + "\n")
 def hata(metin):
     sys.stderr.write(metin + "\n")
     sys.stderr.flush()
-adres = os.environ.get("YANGIN_KAMERA_ADRES")
+adres = os.environ.get("DURUS_KAMERA_ADRES")
 if adres:  # gerçek OpenCV/FFmpeg gibi adresi ve kimlik bilgisini stderr'e yazar
     from urllib.parse import urlsplit
     u = urlsplit(adres)
@@ -43,9 +43,9 @@ if adres:  # gerçek OpenCV/FFmpeg gibi adresi ve kimlik bilgisini stderr'e yaza
     hata(f"auth user={u.username} password={u.password}")
     hata(f"baglanti {u.username} {u.password} reddedildi")
 for ad, deger in sorted(os.environ.items()):
-    if ad.startswith("YANGIN_") and ad.endswith("_URL"):
+    if ad.startswith("DURUS_") and ad.endswith("_URL"):
         hata(f"fetching {deger} for masking")
-kamera = os.environ.get("YANGIN_KAMERA", "")
+kamera = os.environ.get("DURUS_KAMERA", "")
 if kamera.startswith("eof"):  # lisans kodu girilmemiş Studio: konsoldan kod ister, girdi gelmez
     hata("Traceback (most recent call last):")
     hata("EOFError: EOF when reading a line")
@@ -55,13 +55,13 @@ if kamera.startswith("cokus"):  # sonuç bildirmeden çöker; son satırında ku
     hata("modul yuklenemedi: " + os.environ.get("USERPROFILE", "") + "\\x\\y.py")
     sys.exit(-1)
 yaz(type="lifecycle", state="starting")
-if os.environ.get("YANGIN_KAMERA", "").startswith("lisanssiz"):
+if os.environ.get("DURUS_KAMERA", "").startswith("lisanssiz"):
     print("Verification code: ", end="", flush=True)
     yaz(type="result", success=False, exit_code=2, failure_type="license", error="License is not active")
     sys.exit(2)
 yaz(type="lifecycle", state="started")
 if "--step" in arg:
-    sonuc = os.environ.get("YANGIN_DENEME_SONUC")
+    sonuc = os.environ.get("DURUS_DENEME_SONUC")
     if sonuc:  # motorun deneme koşusu: model açıldı mı (SAHTE_MODEL=lisans ise lisans hatası)
         hata = os.environ.get("SAHTE_MODEL", "")
         with open(sonuc, "w", encoding="utf-8") as f:
@@ -84,11 +84,11 @@ def denetle(ad, kosul):
 gecici = Path(tempfile.mkdtemp(prefix="yangin-arayuzsuz-"))
 studio.KOSU_KLASORU = gecici / "veri" / "studio"
 studio.DURUM_DOSYASI = gecici / "veri" / "studio.json"
-studio.SABLON_KAYNAK = gecici / "yangin-kamera.pmod"
+studio.SABLON_KAYNAK = gecici / "durus-kamera.pmod"
 studio.SABLON_KAYNAK.write_bytes(b"sahte sahne")
 studio.MOTOR_KAYNAK = gecici / "motor"
-(studio.MOTOR_KAYNAK / "yangin_motor").mkdir(parents=True)
-(studio.MOTOR_KAYNAK / "yangin_motor" / "__init__.py").write_text("", encoding="utf-8")
+(studio.MOTOR_KAYNAK / "durus_motor").mkdir(parents=True)
+(studio.MOTOR_KAYNAK / "durus_motor" / "__init__.py").write_text("", encoding="utf-8")
 studio.marketplace = lambda: gecici / "marketplace"
 studio.studio_python = lambda: Path(sys.executable)
 baglanan = []  # iş nesnesine bağlanan süreçler
@@ -112,7 +112,7 @@ dosyalar = sorted(p.name for p in bloklar.glob("*.py"))
 denetle("üç blok dosyası yazıldı", dosyalar == sorted(t["opCode"] + ".py" for t in studio_blok.TANIMLAR))
 ham = (bloklar / "YanginVideo.py").read_bytes()
 denetle("Studio'nun ürettiği gibi CRLF satır sonu", b"\r\n" in ham and b"\n" not in ham.replace(b"\r\n", b""))
-denetle("motor yanına yerleşti, veri klasörü yazıldı", (motor / "yangin_motor" / "__init__.py").exists() and (motor / "ayar.json").exists())
+denetle("motor yanına yerleşti, veri klasörü yazıldı", (motor / "durus_motor" / "__init__.py").exists() and (motor / "ayar.json").exists())
 damgalar = {p.name: p.stat().st_mtime_ns for p in bloklar.glob("*.py")}
 time.sleep(0.05)
 studio.bloklari_kur()
@@ -145,7 +145,7 @@ import kurallar  # noqa: E402,F401
 import rapor  # noqa: E402,F401
 import uygulama  # noqa: E402,F401
 
-denetle("panelin modülleri onnxruntime yüklemez", "onnxruntime" not in sys.modules and "yangin_motor.algila" not in sys.modules)
+denetle("panelin modülleri onnxruntime yüklemez", "onnxruntime" not in sys.modules and "durus_motor.algila" not in sys.modules)
 kamera.yollar.AYAR = gecici / "veri" / "ayar"
 video = gecici / "deneme.mp4"
 yazici = cv2.VideoWriter(str(video), cv2.VideoWriter_fourcc(*"mp4v"), 10, (64, 48))
@@ -229,7 +229,7 @@ ilk_dur.unlink(missing_ok=True)
 
 print("Tek seferlik yerel adres")
 yerel = "http://127.0.0.1:50123/" + "A1b2C3d4E5f6G7h8"
-k = studio.baslat("_yerel", "y1", adim=3, ek_ortam={"YANGIN_DENEME_KARE_URL": yerel})
+k = studio.baslat("_yerel", "y1", adim=3, ek_ortam={"DURUS_DENEME_KARE_URL": yerel})
 k.surec.wait(20)
 metin = gunluk_metni("_yerel", "for masking")
 denetle("ortamla verilen *_URL adresi ve erişim anahtarı günlüğe gitmez", "fetching **** for masking" in metin
@@ -296,7 +296,7 @@ denetle("kaydedilen kare denemeyi geçirir", r == 0 and (kamera.yollar.AYAR / "_
 print("Birden çok kamera aynı anda")
 import threading  # noqa: E402
 
-(studio.MOTOR_KAYNAK / "yangin_motor" / "yeni.py").write_text("# motor değişti\n", encoding="utf-8")  # hazırlık dosya yazsın
+(studio.MOTOR_KAYNAK / "durus_motor" / "yeni.py").write_text("# motor değişti\n", encoding="utf-8")  # hazırlık dosya yazsın
 hatalar, bilgiler = [], {}
 
 

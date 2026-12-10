@@ -18,7 +18,7 @@ sys.path.insert(0, str(kok / "motor"))
 import cv2  # noqa: E402
 import numpy as np  # noqa: E402
 
-from yangin_motor import algila, katalog  # noqa: E402
+from durus_motor import algila, katalog  # noqa: E402
 
 MODEL = kok / "motor" / "modeller" / katalog.MODEL_DOSYASI
 if not MODEL.is_file():

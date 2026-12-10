@@ -1,20 +1,20 @@
 """AugeLab Studio köprüsü: arayüzsüz koşu.
 
-Yangın Kamera, Studio'nun kodunu içermez ve Studio penceresini hiç açmaz. Kullanıcının kurduğu Studio'nun kendi
+Duruş Kamera, Studio'nun kodunu içermez ve Studio penceresini hiç açmaz. Kullanıcının kurduğu Studio'nun kendi
 Python'uyla her kamera için gizli bir süreç başlatır:
 
-    "<Studio>/Python/python.exe" -m studio run yangin-kamera.pmod --json
+    "<Studio>/Python/python.exe" -m studio run durus-kamera.augerun --json
 
-yangin-kamera.pmod, programla gelen hazır sahnedir (Studio sahne dosyalarını şifreli kaydettiği için bir kez Studio'da
-kurulup kaydedilmiştir: kurulum/sablon.py):
+durus-kamera.augerun, hazır sahnedir (Studio sahne dosyalarını şifreli yazdığı için bir kez açık Studio'da kurulup
+Studio'nun arayüzsüz dışa aktarmasıyla yazılır: kurulum/sablon.py):
 
-    Yangın Kamera Kodu ───┬────────────────────┬────────────────────┐
-    Yangın Video ─(görüntü, zaman)─► Yangın Algılama ─(tespitler)─► Yangın Kurallar ─► olaylar, klipler, ölçümler
+    Duruş Kamera Kodu ───┬────────────────────┬────────────────────┐
+    Sürü Video ─(görüntü, zaman)─► Sürü Algılama ─(tespitler)─► Sürü Sayım ─► olaylar, klipler, ölçümler
               └──────────────(görüntü, zaman, bitti)─────────────────────┘            (panelin kuyruğuna)
 
-Sahne her kamera için aynıdır; hangi kamerayı işleyeceğini ortam değişkenlerinden öğrenir (yangin_motor.blok:
-YANGIN_KAMERA "kod#koşu", YANGIN_KAMERA_ADRES canlı akış adresi, YANGIN_DUR durdurma dosyası). Panel önce bloklarını
-Studio'nun özel blok klasörüne yazar ve motorunu (yangin_motor, modeller, onnxruntime) yanına koyar; Studio'nun ortamına
+Sahne her kamera için aynıdır; hangi kamerayı işleyeceğini ortam değişkenlerinden öğrenir (durus_motor.blok:
+DURUS_KAMERA "kod#koşu", DURUS_KAMERA_ADRES canlı akış adresi, DURUS_DUR durdurma dosyası). Panel önce bloklarını
+Studio'nun özel blok klasörüne yazar ve motorunu (durus_motor, modeller, onnxruntime) yanına koyar; Studio'nun ortamına
 paket kurulmaz. Model yalnızca Studio'nun içinde açılır; panel süreci modeli hiç yüklemez.
 
 Geliştirme için:  python studio.py durum | dene | calistir <kamera> [saniye]
@@ -40,7 +40,7 @@ import yollar
 
 KAYNAK = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
 MOTOR_KAYNAK = KAYNAK / "motor"
-SABLON_KAYNAK = KAYNAK / "kurulum" / "sahne" / "yangin-kamera.pmod"
+SABLON_KAYNAK = KAYNAK / "kurulum" / "sahne" / "durus-kamera.augerun"
 DURUM_DOSYASI = yollar.VERI / "studio.json"
 LISANS_ISARETI = yollar.VERI / "studio-lisans.txt"  # kurulum dosyası lisans kodunu Studio'ya kaydedince bırakır (kodun kendisi değil)
 KOSU_KLASORU = yollar.VERI / "studio"
@@ -165,16 +165,16 @@ def _esitle(kaynaklar: dict[Path, Path], hedef: Path) -> int:
 
 
 def motoru_yerlestir(hedef: Path) -> Path:
-    """Motoru (yangin_motor, modeller, deps) Studio'nun özel blok klasörünün yanına kopyalar; değişmediyse dokunmaz.
+    """Motoru (durus_motor, modeller, deps) Studio'nun özel blok klasörünün yanına kopyalar; değişmediyse dokunmaz.
     Modeller studio_kurulum.motor_modelleri'nden gelir: exe'de paket dosyaları (işaret, DLL) yalnızca programla gelen
     kopyadan, veri klasöründen yalnızca bu süreçte SHA-256 ile doğrulanmış model dosyası; başka hiçbir dosya girmez."""
     import studio_kurulum
 
-    if not (MOTOR_KAYNAK / "yangin_motor").is_dir():
+    if not (MOTOR_KAYNAK / "durus_motor").is_dir():
         raise StudioHatasi(f"Motor kaynağı bulunamadı: {MOTOR_KAYNAK}")
     hedef.mkdir(parents=True, exist_ok=True)
     imzalar = []
-    for ad in ("yangin_motor", "modeller", "deps"):
+    for ad in ("durus_motor", "modeller", "deps"):
         if ad == "modeller":
             kaynaklar = {Path(dosya): yol for dosya, yol in studio_kurulum.motor_modelleri()}
             if not kaynaklar:
@@ -198,7 +198,7 @@ def motoru_yerlestir(hedef: Path) -> Path:
 
 
 def bloklari_kur() -> Path:
-    """Yangın bloklarını Studio'nun özel blok klasörüne yazar (yalnızca değiştiyse) ve motoru yanına yerleştirir.
+    """Sürü bloklarını Studio'nun özel blok klasörüne yazar (yalnızca değiştiyse) ve motoru yanına yerleştirir.
     Dosyalar Studio'nun node.custom.create ile ürettiklerinin aynısıdır (studio_blok.dosya_metni). Dönüş: motor klasörü."""
     bloklar = marketplace() / "custom_blocks"
     bloklar.mkdir(parents=True, exist_ok=True)
@@ -219,7 +219,7 @@ def bloklari_kur() -> Path:
 def sablon() -> Path:
     """Hazır sahnenin veri klasöründeki kopyası (exe her açılışta dosyalarını başka bir geçici klasöre açar)."""
     if not SABLON_KAYNAK.is_file():
-        raise StudioHatasi(f"Hazır sahne bulunamadı: {SABLON_KAYNAK}")
+        raise StudioHatasi(f"Hazır sahne bulunamadı: {SABLON_KAYNAK}. Açık Studio ile bir kez kurulum/sablon.py çalıştırın.")
     KOSU_KLASORU.mkdir(parents=True, exist_ok=True)
     hedef = KOSU_KLASORU / SABLON_KAYNAK.name
     if not hedef.is_file() or _dosya_ozeti(hedef) != _dosya_ozeti(SABLON_KAYNAK):
@@ -237,18 +237,25 @@ def maskeleyici(adres: str = "", yerel_adresler: tuple = ()):
     """Studio'nun çıktısında akış adresi, kullanıcı adı ya da şifre geçerse gizleyen işlev. Panelin yazdığı ya da gösterdiği
     her Studio satırı önce bundan geçer: günlükte de hata metninde de maskesiz kopya kalmaz.
 
-    Uzunluğu ne olursa olsun kullanıcı adı ve şifre maskelenir (yüzde kodlu ve çözülmüş biçimleriyle). Üç karakterden kısa
+    Uzunluğu ne olursa olsun kullanıcı adı, şifre ve adresin sorgusundaki şifre/anahtar değerleri (kamera.gizli_parametreler)
+    maskelenir (yüzde kodlu ve çözülmüş biçimleriyle; kısaltılmış adreste "password=..." gibi yarım kalan değer de). Üç karakterden kısa
     değerler, günlüğü parçalamamak için yalnızca ayrı bir sözcük olarak, adresin kullanıcı kısmında ve "anahtar=değer" /
     "anahtar: değer" biçiminde aranır; uzunlar her yerde.
 
+    Sıra önemlidir: 1) tam adresler, 2) adresin kullanıcı kısmı ve sorgudaki gizli parametreler (ad, ortak ayrıştırıcıyla
+    çözülerek okunur), 3) tek tek değerler (kullanıcı adı, şifre, sorgu değerleri). Kullanıcı adı bir parametre adıyla
+    aynıysa (ör. "password") değerleri önce yerine koymak parametre adını bozar, kısaltılmış satırda yarım değer açıkta kalırdı.
+
     `yerel_adresler`: koşuya ortam değişkeniyle verilen tek seferlik yerel adresler (*_URL): adres ve erişim anahtarı da
     maskelenir."""
-    from urllib.parse import quote, unquote, urlsplit
+    from urllib.parse import quote, unquote, unquote_plus, urlsplit
 
-    uzun, kisa = set(), set()
+    import kamera
+
+    tam, uzun, kisa = set(), set(), set()  # tam: bütün adresler; uzun/kisa: tek tek değerler
     for yerel in yerel_adresler:
         if yerel:
-            uzun.add(str(yerel))
+            tam.add(str(yerel))
             try:
                 anahtar = urlsplit(str(yerel)).path.strip("/")
             except ValueError:
@@ -256,7 +263,7 @@ def maskeleyici(adres: str = "", yerel_adresler: tuple = ()):
             if len(anahtar) >= 8:
                 uzun.add(anahtar)
     if adres:
-        uzun |= {adres, unquote(adres)}
+        tam |= {adres, unquote(adres)}
         try:
             u = urlsplit(adres)
             for p in (u.username, u.password):
@@ -265,6 +272,11 @@ def maskeleyici(adres: str = "", yerel_adresler: tuple = ()):
                         (uzun if len(bicim) >= 3 else kisa).add(bicim)
         except ValueError:
             pass
+        for _, p in kamera.gizli_sorgu_degerleri(adres):  # sorgudaki şifre/anahtar değerleri (tek başına da maskelenir)
+            for bicim in {p, unquote(p), unquote_plus(p), quote(unquote_plus(p), safe="")}:
+                if bicim:
+                    (uzun if len(bicim) >= 3 else kisa).add(bicim)
+    tam_sirali = sorted((p for p in tam if p), key=len, reverse=True)
     sirali = sorted((p for p in uzun if p), key=len, reverse=True)
     kisa_desenler = []
     for p in sorted(kisa, key=len, reverse=True):
@@ -274,9 +286,14 @@ def maskeleyici(adres: str = "", yerel_adresler: tuple = ()):
 
     def maskele(metin) -> str:
         metin = str(metin)
-        for p in sirali:
+        for p in tam_sirali:  # 1) tam adresler
             metin = metin.replace(p, "****")
-        metin = re.sub(r"(://)[^/@\s]*@", r"\1****@", metin)  # adresin kullanıcı kısmı (her uzunlukta)
+        metin = re.sub(r"(://)[^/@\s]*@", r"\1****@", metin)  # 2) adresin kullanıcı kısmı (her uzunlukta)
+        # sorgudaki şifre/anahtar parametresinin değeri (kısaltılmış adreste yarım kalmış değer de; ad yüzde kodlu ya da
+        # büyük harfli olsa da)
+        metin = kamera.gizli_parametreler(metin, "****")[0]
+        for p in sirali:  # 3) tek tek değerler
+            metin = metin.replace(p, "****")
         for d in kisa_desenler:
             metin = d.sub(lambda m: (m.group(1) if m.groups() else "") + "****", metin)
         return metin
@@ -427,10 +444,10 @@ def baslat(kod: str, kosu: str, adres: str = "", canli: bool = False, adim: int 
     dur = KOSU_KLASORU / f"{kod}-{kosu}.dur"
     dur.unlink(missing_ok=True)
     gunluk = KOSU_KLASORU / f"{kod}.log"
-    ortam = {k: v for k, v in os.environ.items() if not k.startswith(("YANGIN_", "PYTHON", "_MEI", "TCL_", "TK_"))}
-    ortam.update(YANGIN_KAMERA=f"{kod}#{kosu}", YANGIN_DUR=str(dur), PYTHONIOENCODING="utf-8")
+    ortam = {k: v for k, v in os.environ.items() if not k.startswith(("DURUS_", "PYTHON", "_MEI", "TCL_", "TK_"))}
+    ortam.update(DURUS_KAMERA=f"{kod}#{kosu}", DURUS_DUR=str(dur), PYTHONIOENCODING="utf-8")
     if adres:
-        ortam["YANGIN_KAMERA_ADRES"] = adres  # şifre içerebilir: yalnızca sürecin ortamında, dosyaya yazılmaz
+        ortam["DURUS_KAMERA_ADRES"] = adres  # şifre içerebilir: yalnızca sürecin ortamında, dosyaya yazılmaz
         # OpenCV / FFmpeg akış adresini yazmasın (yazarsa panel maskeler)
         ortam.update(OPENCV_LOG_LEVEL="SILENT", OPENCV_FFMPEG_LOGLEVEL="-8")
     ortam.update(ek_ortam or {})
@@ -508,7 +525,7 @@ def _deneme_kosusu(sinir_sn: float) -> tuple["Kosu", str | None]:
     KOSU_KLASORU.mkdir(parents=True, exist_ok=True)
     sonuc_yolu = KOSU_KLASORU / "deneme-sonuc.json"
     sonuc_yolu.unlink(missing_ok=True)
-    k = baslat("_deneme", secrets.token_hex(4), adim=3, ek_ortam={"YANGIN_DENEME_SONUC": str(sonuc_yolu)})
+    k = baslat("_deneme", secrets.token_hex(4), adim=3, ek_ortam={"DURUS_DENEME_SONUC": str(sonuc_yolu)})
     try:
         k.surec.wait(sinir_sn)
     except subprocess.TimeoutExpired:
@@ -523,7 +540,7 @@ def _deneme_kosusu(sinir_sn: float) -> tuple["Kosu", str | None]:
         try:
             model = json.loads(sonuc_yolu.read_text(encoding="utf-8"))
         except (OSError, ValueError):
-            model = {"ok": False, "hata": "motor sonuç bırakmadı (Yangın blokları Studio'da çalışmadı)"}
+            model = {"ok": False, "hata": "motor sonuç bırakmadı (Sürü blokları Studio'da çalışmadı)"}
         if not model.get("ok"):
             hata = str(model.get("hata") or "bilinmiyor")
             sorun = ("Lisans kodunu kurulum sihirbazından girin." if hata.startswith("lisans") else f"Model açılamadı ({hata}).")

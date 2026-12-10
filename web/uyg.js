@@ -1,5 +1,5 @@
 'use strict';
-/* Yangın Kamera arayüzü: tek sayfa, veriler /api/... adreslerinden gelir. */
+/* Duruş Kamera arayüzü: tek sayfa, veriler /api/... adreslerinden gelir. */
 
 const S = { durum: null, katalog: null, gun: 7, olaylar: {}, analitik: { katman: 'alev', kamera: '', kategori: '', karsilastir: false }, cizim: null, acikImza: null };
 const $ = (s, k = document) => k.querySelector(s);
@@ -54,7 +54,7 @@ function rayCiz() {
   const yol = konum().yol;
   const acik = (S.durum?.kameralar || []).reduce((t, k) => t + (k.acik || 0), 0);
   const calisan = S.durum?.is?.durum === 'calisiyor' || Object.values(S.durum?.izlemeler || {}).some(i => i.hal === 'izleniyor');
-  $('#ray').innerHTML = `<div class="marka" title="Yangın Kamera">${MARKA}</div>`
+  $('#ray').innerHTML = `<div class="marka" title="Duruş Kamera">${MARKA}</div>`
     + SAYFALAR.map(([y, i, ad]) => `<a href="#/${y}" class="${yol === y ? 'secili' : ''}">${IKON[i]}${ad}${y === 'uyarilar' && acik ? `<span class="rozet">${acik > 99 ? '99+' : acik}</span>` : ''}</a>`).join('')
     + `<div class="bosluk"></div><a href="#" data-is="ses" title="${SES.kapali ? 'Siren kapalı: kritik uyarıda ses çalmaz' : 'Siren açık: yeni kritik uyarıda ses çalar'}">${IKON[SES.kapali ? 'sessiz' : 'ses']}Siren</a>`
     + `<a href="#" data-is="rehber" title="Tanıtım turu">${IKON.yardim}Tur</a><a href="#/ayarlar" class="${yol === 'ayarlar' || yol.startsWith('kamera') ? 'secili' : ''}">${IKON.ayar}Ayarlar${calisan ? '<span class="rozet">•</span>' : ''}</a>`;
@@ -180,7 +180,7 @@ async function sayfaKontrol() {
 }
 /* ------------------------------------------------------------ AugeLab Studio kurulum sihirbazı
    Adım adım: Studio'yu kur → AugeLab hesabı → lisans kodu → hazır. Studio penceresi hiç açılmaz:
-   Yangın Kamera Studio'yu arayüzsüz kullanır (lisans kodu da Studio'nun kendi komutuyla arayüzsüz kaydedilir).
+   Duruş Kamera Studio'yu arayüzsüz kullanır (lisans kodu da Studio'nun kendi komutuyla arayüzsüz kaydedilir).
    Kurulum sürerken AugeLab hesap sayfası pencerenin içinde açılır (hesabı olmayan o sırada üye olur). Var olan hesapla
    girişi çerçevede yapmaz: Google/Microsoft girişi çerçevede çalışmaz, lisans kodu ayrı bir pencerede alınır. */
 const SH = { kapatildi: false, cevrimdisi: 0, hesapVar: false, zamanlayici: null, kod: '', hata: '', otoDeneme: false };
@@ -242,8 +242,8 @@ function shCiz() {
         `<div class="sh-bekle"><span class="sh-don"></span>${k.asama === 'pencere' ? 'Kurulum penceresindeki adımları tamamlayın. ' : ''}${sure}</div>`)}
     </ol>`;
   } else if (adim === 0) {
-    govde = `<h2>AugeLab Studio kurulu değil</h2><p>Yangın Kamera görüntüleri bu bilgisayardaki <b>AugeLab Studio</b> ile analiz eder; görüntüler internete gönderilmez. Studio arka planda çalışır, penceresi açılmaz.</p>
-      <p>Yangın Kamera, AugeLab Studio’yu AugeLab’den indirip bu bilgisayara kuracak; Visual C++ bileşeni eksikse onu da Microsoft’tan kurar.</p>
+    govde = `<h2>AugeLab Studio kurulu değil</h2><p>Duruş Kamera görüntüleri bu bilgisayardaki <b>AugeLab Studio</b> ile analiz eder; görüntüler internete gönderilmez. Studio arka planda çalışır, penceresi açılmaz.</p>
+      <p>Duruş Kamera, AugeLab Studio’yu AugeLab’den indirip bu bilgisayara kuracak; Visual C++ bileşeni eksikse onu da Microsoft’tan kurar.</p>
       ${k.asama === 'hata' && k.hata ? `<p class="hata">${h(k.hata)}</p>` : ''}`;
     eylem = `<button class="dug ana" data-is="studio-kurulum" data-tur="kur"${d.is?.durum === 'calisiyor' ? ' disabled' : ''}>${k.asama === 'hata' ? 'Tekrar dene' : 'İndir ve kur'} →</button>`;
   } else if (adim === 1) {
@@ -256,7 +256,7 @@ function shCiz() {
       <ol class="yap">
         <li>AugeLab hesabınıza giriş yapın (Google, Microsoft ya da e-posta) ve lisans kodunu kopyalayın.
           <div style="margin-top:8px"><button class="dug" data-is="hesap-ac">Lisans kodumu al ↗</button></div></li>
-        <li>Kodu buraya yapıştırın. Yangın Kamera kodu yalnızca AugeLab Studio’ya verir; saklamaz.
+        <li>Kodu buraya yapıştırın. Duruş Kamera kodu yalnızca AugeLab Studio’ya verir; saklamaz.
           <div class="sh-kod"><input id="sh-kod" autocomplete="off" spellcheck="false" placeholder="Lisans kodu" value="${h(SH.kod)}"${deniyor ? ' disabled' : ''}></div></li>
       </ol>
       ${deniyor ? '<div class="sh-bekle"><span class="sh-don"></span>Lisans kontrol ediliyor…</div>' : ''}
@@ -608,7 +608,7 @@ async function sayfaAyarlar() {
       <button class="dug kucuk" data-is="is" data-tur="test" data-kod="${h(k.kod)}">Bağlantıyı dene</button>
       ${k.tur === 'dosya' ? `<button class="dug kucuk ana" data-is="is" data-tur="video" data-kod="${h(k.kod)}">Videoyu analiz et</button>` : `<span data-izleme-dugme="${h(k.kod)}" style="display:inline-flex;gap:6px">${izlemeDugmesi(k)}</span>`}
       <a class="dug kucuk" href="#/kamera/${h(k.kod)}">Düzenle</a><button class="dug kucuk tehlike" data-is="kamera-sil" data-kod="${h(k.kod)}" data-ad="${h(k.ad)}">Sil</button></td></tr>`;
-  $('#sayfa').innerHTML = ust('Ayarlar', `Yangın Kamera ${h(d.surum)} · AugeLab Studio ${d.studio?.bagli ? h(d.studio.surum || '') + ' hazır (arka planda)' : 'hazır değil'} · her şey bu bilgisayarda çalışır`, '<button class="dug" data-is="klasor">Veri klasörü</button><button class="dug tehlike" data-is="kapat">Programı kapat</button>')
+  $('#sayfa').innerHTML = ust('Ayarlar', `Duruş Kamera ${h(d.surum)} · AugeLab Studio ${d.studio?.bagli ? h(d.studio.surum || '') + ' hazır (arka planda)' : 'hazır değil'} · her şey bu bilgisayarda çalışır`, '<button class="dug" data-is="klasor">Veri klasörü</button><button class="dug tehlike" data-is="kapat">Programı kapat</button>')
     + modelUyarisi()
     + `<div class="izgara iki"><div class="kart" id="a-kameralar"><div style="display:flex;align-items:center;margin-bottom:8px"><div class="et" style="flex:1">Kameralar</div>
         ${d.ornek_var ? '<button class="dug kucuk" data-is="ornek">Örnek analizi çalıştır</button> ' : ''}<a class="dug kucuk ana" href="#/kamera/yeni" style="margin-left:6px">Kamera ekle</a></div>
@@ -634,7 +634,7 @@ async function sayfaAyarlar() {
       ${g.ag_erisimi && g.api_anahtari ? `<div class="form"><label>API anahtarı (Power BI, Grafana, SCADA gibi sistemlere yazılır; başkasıyla paylaşmayın)</label><input readonly value="${h(g.api_anahtari)}" onfocus="this.select()" style="font-family:var(--mono)"></div>` : ''}</div>`;
   const k = $('#kayit'); if (k) k.scrollTop = k.scrollHeight;
 }
-const B_ORTAK = [['kullanici', 'Kullanıcı adı (gerekmiyorsa boş)', ''], ['sifre_degiskeni', 'Şifrenin okunacağı ortam değişkeninin adı', 'ör. YANGIN_SIFRE']];
+const B_ORTAK = [['kullanici', 'Kullanıcı adı (gerekmiyorsa boş)', ''], ['sifre_degiskeni', 'Şifrenin okunacağı ortam değişkeninin adı', 'ör. DURUS_SIFRE']];
 const B_ALAN = {
   webhook: [['adres', 'Adres (olay JSON olarak POST edilir)', 'https://…']],
   slack: [['adres', 'Gelen webhook adresi', 'https://hooks.slack.com/…']],
@@ -837,7 +837,7 @@ const IS = {
   },
   'kamera-sil': async e => { if (confirm(`"${e.dataset.ad}" kamerası, bütün olayları ve klipleriyle silinsin mi? Bu geri alınamaz.`)) { await api('/api/ayar/sil', { kod: e.dataset.kod }); await durumAl(); ciz(); } },
   'klasor': () => api('/api/klasor', {}),
-  'kapat': async () => { if (confirm('Program kapatılsın mı? Süren izlemeler durur; program yeniden açılınca kendiliğinden başlar (şifreli kameralar şifre bekler).')) { await api('/api/kapat', {}); document.body.innerHTML = '<div style="padding:40px;font:16px Segoe UI">Yangın Kamera kapatıldı. Bu sekmeyi kapatabilirsiniz.</div>'; } },
+  'kapat': async () => { if (confirm('Program kapatılsın mı? Süren izlemeler durur; program yeniden açılınca kendiliğinden başlar (şifreli kameralar şifre bekler).')) { await api('/api/kapat', {}); document.body.innerHTML = '<div style="padding:40px;font:16px Segoe UI">Duruş Kamera kapatıldı. Bu sekmeyi kapatabilirsiniz.</div>'; } },
   'genel-kaydet': async () => {
     const vardiyalar = [...document.querySelectorAll('#vardiyalar .satir')].map(s => { const [a, b, c] = s.querySelectorAll('input'); return { ad: a.value, bas: b.value, bit: c.value }; });
     await api('/api/genel', { tesis: $('#tesis').value, vardiyalar }); bildir('Kaydedildi.'); await durumAl();

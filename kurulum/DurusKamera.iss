@@ -1,29 +1,29 @@
-; Yangın Kamera kurulum dosyası (Inno Setup 6).
+; Duruş Kamera kurulum dosyası (Inno Setup 6).
 ;
 ;   kurulum\derle.cmd                       exe'yi derler, Inno Setup kuruluysa kurulum dosyasını da üretir
-;   ISCC.exe kurulum\YanginKamera.iss          yalnızca kurulum dosyası: dist\kurulum\YanginKamera-Kurulum-<sürüm>.exe
+;   ISCC.exe kurulum\DurusKamera.iss          yalnızca kurulum dosyası: dist\kurulum\DurusKamera-Kurulum-<sürüm>.exe
 ;
 ; Adım adım kurar ve AugeLab Studio'yu da kurar; Studio penceresi hiç açılmaz:
-;   1. Yangın Kamera   kullanıcı başına (yönetici izni gerekmez) %LOCALAPPDATA%\Programs\YanginKamera altına
+;   1. Duruş Kamera   kullanıcı başına (yönetici izni gerekmez) %LOCALAPPDATA%\Programs\DurusKamera altına
 ;   2. Algılama modeli korumalı model dosyasını (yaklaşık 210 MB) Google Drive'dan indirir, SHA-256 ile doğrular ve
-;                      %LOCALAPPDATA%\YanginKamera\modeller altına koyar (yalnızca community kipinde; dosya yerindeyse atlanır)
+;                      %LOCALAPPDATA%\DurusKamera\modeller altına koyar (yalnızca community kipinde; dosya yerindeyse atlanır)
 ;   3. AugeLab Studio  yoksa resmî kurucuyu indirir (SHA-256 doğrulanır), Visual C++ çalışma kitaplığı eksikse Microsoft'tan
 ;                      indirip imzasını doğrulayarak kurar, Studio'yu sessizce kurar (olmazsa resmî kurulum penceresi)
 ;   4. AugeLab hesabı  hesap sayfasını tarayıcıda açar (lisans kodu hesapta görünür)
 ;   5. Lisans kodu     kodu Studio'nun kendi komutuyla arayüzsüz kaydeder (python -m studio verify); kod saklanmaz
 ; Adım 2-5 atlanabilir: program açılınca panel modeli kendisi indirir, kurulum sihirbazı Studio adımlarını gösterir.
-; Kaldırınca program silinir; kullanıcı verisi (%LOCALAPPDATA%\YanginKamera: kameralar, olaylar, klipler, indirilen model)
+; Kaldırınca program silinir; kullanıcı verisi (%LOCALAPPDATA%\DurusKamera: kameralar, olaylar, klipler, indirilen model)
 ; yerinde kalır.
 
-#define Ad "Yangın Kamera"
+#define Ad "Duruş Kamera"
 #define Surum "0.1.0"
 #ifndef Kip
   #define Kip "community"
 #endif
 #if Kip == "duz"
-  #define Kaynak "..\dist\YanginKamera.exe"
+  #define Kaynak "..\dist\DurusKamera.exe"
 #else
-  #define Kaynak "..\dist\" + Kip + "\YanginKamera-" + Kip + ".exe"
+  #define Kaynak "..\dist\" + Kip + "\DurusKamera-" + Kip + ".exe"
 #endif
 ; studio_kurulum.py ile aynı olmalı
 #define StudioUrl "https://studio-desktop-application.s3.eu-central-1.amazonaws.com/AugeLab%20Ai%20Studio.exe"
@@ -52,7 +52,7 @@ AppPublisher={#Ad}
 VersionInfoVersion={#Surum}
 VersionInfoProductName={#Ad}
 VersionInfoDescription={#Ad} kurulumu
-DefaultDirName={autopf}\YanginKamera
+DefaultDirName={autopf}\DurusKamera
 DefaultGroupName={#Ad}
 DisableProgramGroupPage=yes
 DisableDirPage=auto
@@ -61,9 +61,9 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 OutputDir=..\dist\kurulum
-OutputBaseFilename=YanginKamera-Kurulum-{#Surum}
-SetupIconFile=yangin-kamera.ico
-UninstallDisplayIcon={app}\YanginKamera.exe
+OutputBaseFilename=DurusKamera-Kurulum-{#Surum}
+SetupIconFile=durus-kamera.ico
+UninstallDisplayIcon={app}\DurusKamera.exe
 UninstallDisplayName={#Ad}
 Compression=lzma2/fast
 SolidCompression=no
@@ -80,7 +80,7 @@ Name: "masaustu"; Description: "Masaüstüne kısayol oluştur"; GroupDescriptio
 
 [Files]
 Source: "panel-kapat.ps1"; Flags: dontcopy
-Source: "{#Kaynak}"; DestDir: "{app}"; DestName: "YanginKamera.exe"; Flags: ignoreversion
+Source: "{#Kaynak}"; DestDir: "{app}"; DestName: "DurusKamera.exe"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\ATIFLAR.md"; DestDir: "{app}"; Flags: ignoreversion
 #if Kip == "community"
@@ -88,11 +88,11 @@ Source: "community-modeller\RUST-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreve
 #endif
 
 [Icons]
-Name: "{autoprograms}\{#Ad}"; Filename: "{app}\YanginKamera.exe"; WorkingDir: "{app}"
-Name: "{autodesktop}\{#Ad}"; Filename: "{app}\YanginKamera.exe"; WorkingDir: "{app}"; Tasks: masaustu
+Name: "{autoprograms}\{#Ad}"; Filename: "{app}\DurusKamera.exe"; WorkingDir: "{app}"
+Name: "{autodesktop}\{#Ad}"; Filename: "{app}\DurusKamera.exe"; WorkingDir: "{app}"; Tasks: masaustu
 
 [Run]
-Filename: "{app}\YanginKamera.exe"; Description: "{#Ad} programını şimdi aç"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\DurusKamera.exe"; Description: "{#Ad} programını şimdi aç"; Flags: nowait postinstall skipifsilent
 
 [Messages]
 tr.FinishedLabel=Kurulum tamamlandı. {#Ad} açıldığında kameralarınızı ekleyebilirsiniz. AugeLab Studio arka planda çalışır; penceresi açılmaz.
@@ -170,7 +170,7 @@ procedure StudioPenceresiniKapat();
 var
   Kod, I: Integer;
 begin
-  { Resmî kurucu bitince Studio'yu kendiliğinden açarsa kapatılır: Yangın Kamera Studio'yu arayüzsüz kullanır. }
+  { Resmî kurucu bitince Studio'yu kendiliğinden açarsa kapatılır: Duruş Kamera Studio'yu arayüzsüz kullanır. }
   for I := 1 to 8 do begin
     Sleep(1000);
     Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM "{#StudioExe}" /T', '', SW_HIDE, ewWaitUntilTerminated, Kod);
@@ -198,7 +198,7 @@ end;
 
 function ModelKlasoru(): String;
 begin
-  Result := ExpandConstant('{localappdata}\YanginKamera\modeller');
+  Result := ExpandConstant('{localappdata}\DurusKamera\modeller');
 end;
 
 { Model dosyası yerinde ve boyutu doğru mu (tam SHA-256 denetimi indirmede yapılır; panel de aynı ölçütü kullanır). }
@@ -319,16 +319,16 @@ begin
   try
     { Kod yalnızca Studio'nun kendi "verify" komutuna verilir; komut satırında görünmesin diye ortam değişkeniyle
       (studio_kurulum.VERIFY ile aynı). Dosyaya ya da günlüğe yazılmaz. }
-    OrtamYaz('YANGIN_LISANS_KODU', Kod);
+    OrtamYaz('DURUS_LISANS_KODU', Kod);
     try
       Calisti := Exec(Yer + '\Python\python.exe', '-c "import os,runpy,sys; sys.argv=[''studio'',''verify'',' +
-        'os.environ.pop(''YANGIN_LISANS_KODU'','''')]; runpy.run_module(''studio'',run_name=''__main__'',alter_sys=True)"',
+        'os.environ.pop(''DURUS_LISANS_KODU'','''')]; runpy.run_module(''studio'',run_name=''__main__'',alter_sys=True)"',
         Yer, SW_HIDE, ewWaitUntilTerminated, Sonuc);
     finally
-      OrtamSil('YANGIN_LISANS_KODU', 0);
+      OrtamSil('DURUS_LISANS_KODU', 0);
     end;
     if Calisti and (Sonuc = 0) then begin
-      Isaret := ExpandConstant('{localappdata}\YanginKamera');
+      Isaret := ExpandConstant('{localappdata}\DurusKamera');
       ForceDirectories(Isaret);
       SaveStringToFile(Isaret + '\studio-lisans.txt', GetDateTimeString('yyyy-mm-dd hh:nn:ss', '-', ':'), False);
       Result := True;
@@ -336,7 +336,7 @@ begin
       MsgBox('Lisans kodu kaydedilemedi. Kodu AugeLab hesabınızdan yeniden kopyalayıp deneyin ya da internet bağlantınızı kontrol edin.', mbError, MB_OK);
   finally
     WizardForm.NextButton.Enabled := True;
-    LisansSayfa.SubCaptionLabel.Caption := 'Kodu yapıştırın. Kod yalnızca AugeLab Studio''ya verilir; Yangın Kamera onu saklamaz.';
+    LisansSayfa.SubCaptionLabel.Caption := 'Kodu yapıştırın. Kod yalnızca AugeLab Studio''ya verilir; Duruş Kamera onu saklamaz.';
   end;
 end;
 
@@ -371,12 +371,12 @@ begin
   IndirmeSayfa := CreateDownloadPage('AugeLab Studio', 'Gerekli dosyalar indiriliyor.', nil);
   ModelIndirmeSayfa := CreateDownloadPage('Algılama modeli', 'Algılama modeli (yaklaşık 210 MB) indiriliyor ve doğrulanıyor.', nil);
   ModelSayfa := CreateOutputMsgPage(wpInstalling, 'Algılama modeli',
-    'Yangın Kamera alev ve dumanı bir yapay zekâ modeliyle algılar.',
+    'Duruş Kamera alev ve dumanı bir yapay zekâ modeliyle algılar.',
     'Algılama modeli (yaklaşık 210 MB) kurulum dosyasına konmadı. Sonraki''ye basınca Google Drive''dan indirilir, ' +
     'SHA-256 özetiyle doğrulanır ve bu kullanıcının veri klasörüne konur. İnternet hızına göre birkaç dakika sürebilir.'#13#10#13#10 +
     'İndirme olmazsa kurulum yine tamamlanır; {#Ad} ilk açılışta modeli kendisi indirir.');
   StudioSayfa := CreateOutputMsgPage(ModelSayfa.ID, 'AugeLab Studio',
-    'Yangın Kamera görüntüleri bu bilgisayardaki AugeLab Studio ile analiz eder.', '');
+    'Duruş Kamera görüntüleri bu bilgisayardaki AugeLab Studio ile analiz eder.', '');
   HesapSayfa := CreateOutputMsgPage(StudioSayfa.ID, 'AugeLab hesabı',
     'Studio''yu etkinleştiren lisans kodu AugeLab hesabınızda görünür.',
     'AugeLab hesabınız yoksa aşağıdaki düğmeyle tarayıcıda oluşturun ve e-postanıza gelen bağlantıyla onaylayın. ' +
@@ -384,7 +384,7 @@ begin
   Dugme(HesapSayfa, 'AugeLab hesabı oluştur ↗', ScaleY(110), @HesapAc);
   LisansSayfa := CreateInputQueryPage(HesapSayfa.ID, 'Lisans kodu',
     'AugeLab Studio arayüz açılmadan etkinleştirilir.',
-    'Kodu yapıştırın. Kod yalnızca AugeLab Studio''ya verilir; Yangın Kamera onu saklamaz.');
+    'Kodu yapıştırın. Kod yalnızca AugeLab Studio''ya verilir; Duruş Kamera onu saklamaz.');
   LisansSayfa.Add('Lisans kodu (boş bırakırsanız sonra paneldeki sihirbazdan girersiniz):', False);
   Dugme(LisansSayfa, 'Lisans kodumu al ↗', LisansSayfa.Edits[0].Top + LisansSayfa.Edits[0].Height + ScaleY(14), @KodAl);
 end;
@@ -394,13 +394,13 @@ begin
   if CurPageID = StudioSayfa.ID then begin
     if StudioYeri() <> '' then
       StudioSayfa.MsgLabel.Caption := 'AugeLab Studio bu bilgisayarda kurulu. Sonraki''ye basın.'#13#10#13#10 +
-        'Studio arka planda çalışır; Yangın Kamera onun penceresini açmaz.'
+        'Studio arka planda çalışır; Duruş Kamera onun penceresini açmaz.'
     else
       StudioSayfa.MsgLabel.Caption := 'AugeLab Studio bu bilgisayarda kurulu değil. Sonraki''ye basınca:'#13#10#13#10 +
         '• AugeLab''in resmî kurulum dosyası indirilir ve doğrulanır,'#13#10 +
         '• Visual C++ bileşeni eksikse Microsoft''tan kurulur (Windows izin sorabilir),'#13#10 +
         '• AugeLab Studio bu kullanıcı için sessizce kurulur.'#13#10#13#10 +
-        'Studio arka planda çalışır; Yangın Kamera onun penceresini açmaz.';
+        'Studio arka planda çalışır; Duruş Kamera onun penceresini açmaz.';
   end;
 end;
 
@@ -410,10 +410,10 @@ var
   Kod: Integer;
 begin
   Result := '';
-  { Yalnızca bu klasördeki Yangın Kamera kapatılır. Betik çalışamazsa kurulum durur. }
+  { Yalnızca bu klasördeki Duruş Kamera kapatılır. Betik çalışamazsa kurulum durur. }
   ExtractTemporaryFile('panel-kapat.ps1');
   if not Exec('powershell.exe', '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' +
-              ExpandConstant('{tmp}\panel-kapat.ps1') + '" -Uygulama "' + ExpandConstant('{app}\YanginKamera.exe') + '"',
+              ExpandConstant('{tmp}\panel-kapat.ps1') + '" -Uygulama "' + ExpandConstant('{app}\DurusKamera.exe') + '"',
               '', SW_HIDE, ewWaitUntilTerminated, Kod) or (Kod <> 0) then
     Result := '{#Ad} kapatılamadı. Programı kapatıp kurulumu yeniden başlatın.';
 end;

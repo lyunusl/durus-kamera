@@ -1,4 +1,4 @@
-"""Korumalı model paketinin oturum mantığını (motor/yangin_motor/model_oturumu.py) gerçek paket ve Studio olmadan sınar.
+"""Korumalı model paketinin oturum mantığını (motor/durus_motor/model_oturumu.py) gerçek paket ve Studio olmadan sınar.
 
   python egitim/dene_model_lisansi.py
 
@@ -14,7 +14,7 @@ from unittest.mock import patch
 
 KOK = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(KOK), str(KOK / "motor")]
-from yangin_motor import community_model, katalog, model_lisans as ml, model_oturumu as mo
+from durus_motor import community_model, katalog, model_lisans as ml, model_oturumu as mo
 
 
 class ModelLisansTest(unittest.TestCase):

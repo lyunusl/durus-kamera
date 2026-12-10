@@ -1,4 +1,4 @@
-"""Yangın Kamera için Windows'ta AugeLab Studio kurulumu ve lisans kaydı. Studio penceresi hiç açılmaz.
+"""Duruş Kamera için Windows'ta AugeLab Studio kurulumu ve lisans kaydı. Studio penceresi hiç açılmaz.
 
 Kurulum dosyası ve panel bunu adım adım gösterir:
 1. AugeLab'in resmî kurucusunu indirir ve SHA-256 özetini doğrular,
@@ -28,8 +28,10 @@ import certifi
 import yollar
 
 EXE = "AugeLab AI Studio.exe"
+# Studio 4 masaüstü uygulamasının adı; eski kurulumlarda EXE. Hangisi varsa o kullanılır. Tarayıcı başlatıcısı da kapatılır.
+EXE_ADLARI = ("augelab-studio-desktop.exe", EXE, "AugeLab AI Studio (Browser).exe")
 KURULUM_URL = "https://studio-desktop-application.s3.eu-central-1.amazonaws.com/AugeLab%20Ai%20Studio.exe"
-KURULUM_SHA256 = "cec1e2613620c57fa51c853fc2b6148bc90f978eaf76e351b4b0b0f393681bd8"
+KURULUM_SHA256 = "f48d77d485987ed2fa94c56f2d027ee4d4e3dd1e776a742b034ddd20aa859b48"
 VC_URL = "https://aka.ms/vs/17/release/vc_redist.x64.exe"
 HESAP_URL = "https://account.augelab.com/"  # lisans kodu AugeLab hesabında görünür; panel yalnızca bu sayfayı açar
 _BASLATMA_KILIDI = threading.Lock()
@@ -58,11 +60,12 @@ def studio_calisiyor() -> bool:
         return _CALISIYOR["deger"]
     _CALISIYOR["an"] = time.monotonic()
     try:
-        cikti = subprocess.run(["tasklist", "/FI", f"IMAGENAME eq {EXE}", "/FO", "CSV", "/NH"], capture_output=True, text=True,
+        cikti = subprocess.run(["tasklist", "/FO", "CSV", "/NH"], capture_output=True, text=True,
                                timeout=10, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
     except (OSError, subprocess.SubprocessError):
         return False
-    _CALISIYOR["deger"] = EXE.casefold() in cikti.casefold()
+    adlar = {satir.split('","')[0].strip('"').casefold() for satir in cikti.splitlines() if satir.strip()}
+    _CALISIYOR["deger"] = any(ad.casefold() in adlar for ad in EXE_ADLARI)
     return _CALISIYOR["deger"]
 
 
@@ -85,12 +88,12 @@ def vc_kurulu() -> bool:
 
 def microsoft_imzali(dosya: Path) -> bool:
     """Windows'un kendi imza denetimi (Authenticode): geçerli ve Microsoft Corporation adına imzalı mı."""
-    betik = ("$s = Get-AuthenticodeSignature -LiteralPath $env:YANGIN_DOSYA; "
+    betik = ("$s = Get-AuthenticodeSignature -LiteralPath $env:DURUS_DOSYA; "
              "if ($s.Status -eq 'Valid' -and $s.SignerCertificate.Subject -match 'O=Microsoft Corporation') { 'ok' }")
     try:
         cikti = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", betik], capture_output=True,
                                text=True, timeout=90, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-                               env={**os.environ, "YANGIN_DOSYA": str(dosya)}).stdout
+                               env={**os.environ, "DURUS_DOSYA": str(dosya)}).stdout
     except (OSError, subprocess.SubprocessError):
         return False
     return cikti.strip() == "ok"
@@ -101,7 +104,7 @@ def varsayilan_klasor() -> Path:
 
 
 def _studio_exe(klasor: Path) -> Path | None:
-    exe = klasor / EXE
+    exe = next((klasor / ad for ad in EXE_ADLARI[:2] if (klasor / ad).is_file()), klasor / EXE)
     python = klasor / "Python"
     paket = python / "Lib" / "site-packages" / "studio" / "__init__.py"
     if exe.is_file() and (python / "pythonw.exe").is_file() and paket.is_file():
@@ -216,7 +219,7 @@ def _indir(url: str, dosya: Path, ne: str, is_, sha256: str | None = None) -> bo
     gecici = dosya.with_suffix(".part")
     tls = _tls()
     DURUM.update(asama="vc" if dosya.name.startswith("vc_") else "indiriliyor", ne=ne, indirilen=0, toplam=0)
-    istek = urllib.request.Request(url, headers={"User-Agent": "YanginKamera"})
+    istek = urllib.request.Request(url, headers={"User-Agent": "DurusKamera"})
     try:
         ozet = hashlib.sha256()
         with urllib.request.urlopen(istek, timeout=30, context=tls) as yanit, gecici.open("wb") as cikti:
@@ -278,7 +281,7 @@ def _kurulumu_bekle(sinir_dk: float, is_) -> Path | None:
 
 LISANS_KODU = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+/=-]{5,1023}")
 # `studio verify <kod>` ile aynı komut; kod komut satırında görünmesin diye ortam değişkeniyle verilir (kurulum dosyası da böyle).
-VERIFY = ("import os,runpy,sys; sys.argv=['studio','verify',os.environ.pop('YANGIN_LISANS_KODU','')]; "
+VERIFY = ("import os,runpy,sys; sys.argv=['studio','verify',os.environ.pop('DURUS_LISANS_KODU','')]; "
           "runpy.run_module('studio',run_name='__main__',alter_sys=True)")
 
 
@@ -296,7 +299,7 @@ def lisans_kaydet(kod: str) -> None:
         with _temiz_dll_dizini():
             r = subprocess.run([str(py), "-c", VERIFY], capture_output=True, text=True, encoding="utf-8",
                                errors="replace", timeout=180, cwd=str(studio.parent), stdin=subprocess.DEVNULL,
-                               env=dict(os.environ, YANGIN_LISANS_KODU=kod), creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                               env=dict(os.environ, DURUS_LISANS_KODU=kod), creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except subprocess.TimeoutExpired:
         raise SystemExit("AugeLab Studio lisans kodunu zamanında doğrulamadı. İnternet bağlantısını kontrol edip tekrar deneyin.") from None
     except OSError as e:
@@ -372,10 +375,13 @@ def _kur(is_) -> dict:
 
 
 def _studio_penceresini_kapat() -> None:
-    """Resmî kurucu bitince Studio'yu kendiliğinden açarsa kapatır: Yangın Kamera Studio'yu arayüzsüz kullanır."""
+    """Resmî kurucu bitince Studio'yu kendiliğinden açarsa kapatır: Duruş Kamera Studio'yu arayüzsüz kullanır."""
     for _ in range(10):
         if studio_calisiyor():
-            subprocess.run(["taskkill", "/IM", EXE, "/T"], capture_output=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            arg = ["taskkill"]
+            for ad in EXE_ADLARI:
+                arg += ["/IM", ad]
+            subprocess.run(arg + ["/T"], capture_output=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             return
         time.sleep(1)
         _CALISIYOR["an"] = 0.0
@@ -384,13 +390,13 @@ def _studio_penceresini_kapat() -> None:
 # ---------------------------------------------------------------- algılama modeli
 # Korumalı model paketinin büyük dosyası programla gelmez: kurulum dosyası kurulum sırasında Google Drive'dan indirir.
 # İndirme olmadıysa panel ilk açılışta indirir (yollar.MODELLER içine). Drive dosya yerine bir uyarı sayfası
-# verebilir (kota, kaldırılmış dosya): her indirme boyut ve SHA-256 ile doğrulanır. YanginKamera.iss ile aynı olmalı.
+# verebilir (kota, kaldırılmış dosya): her indirme boyut ve SHA-256 ile doğrulanır. DurusKamera.iss ile aynı olmalı.
 MODEL_ADI = "yangin-duman-512.onnx.isgm"
 MODEL_BOYUT = 209_948_213
 MODEL_SHA256 = "e255740b5e76f453ab3fd48fbbb8d0d05cd5671f69a7f110568c65770745e2b0"
 MODEL_DRIVE_KIMLIGI = "16zSP5DZjS6Y15EK-BHCCZWY5cHEYfih3"
 MODEL_URL = f"https://drive.usercontent.google.com/download?id={MODEL_DRIVE_KIMLIGI}&export=download&confirm=t"
-MODEL_ISARETI = "community-paket.json"  # korumalı paketin işareti (yangin_motor.community_model.ISARET)
+MODEL_ISARETI = "community-paket.json"  # korumalı paketin işareti (durus_motor.community_model.ISARET)
 
 # Panelin göstermesi için (model_indir yazar, model_durumu okur). asama: bos | dogrulaniyor | indiriliyor | hata
 MODEL_DURUM: dict = {"asama": "bos", "indirilen": 0, "toplam": 0, "hata": ""}
@@ -489,7 +495,7 @@ def model_indir(dur: threading.Event | None = None) -> bool:
     bozuk = ("İndirilen dosya algılama modeli değil ya da eksik (boyut veya SHA-256 tutmuyor). Google Drive dosya yerine "
              "bir uyarı sayfası vermiş olabilir; biraz sonra yeniden deneyin.")
     MODEL_DURUM.update(asama="indiriliyor", indirilen=0, toplam=MODEL_BOYUT, hata="")
-    istek = urllib.request.Request(MODEL_URL, headers={"User-Agent": "YanginKamera"})
+    istek = urllib.request.Request(MODEL_URL, headers={"User-Agent": "DurusKamera"})
     try:
         hedef.parent.mkdir(parents=True, exist_ok=True)
         ozet = hashlib.sha256()

@@ -1,9 +1,9 @@
 """AugeLab Studio bloklarının çağırdığı işlevler.
 
-Bloklar incedir: görüntüyü ve kamera kodunu bu işlevlere verir. Motor klasörü (yangin_engine) Studio'nun özel blok
+Bloklar incedir: görüntüyü ve kamera kodunu bu işlevlere verir. Motor klasörü (durus_engine) Studio'nun özel blok
 klasörünün yanındadır ve şunları içerir:
 
-  yangin_motor/   bu paket
+  durus_motor/   bu paket
   modeller/       model dosyası ya da korumalı paket girdileri
   deps/           Studio'da olmayan kütüphaneler (onnxruntime)
   ayar.json       {"veri": "<panelin veri klasörü>"}  (kamera ayarları, kuyruk ve klipler orada)
@@ -26,11 +26,11 @@ from .kural import Motor
 KOK = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MODEL_YOLU = os.path.join(KOK, "modeller", katalog.MODEL_DOSYASI)
 # Arayüzsüz koşu (python -m studio run): panel her kamera için sahne şablonunu ayrı bir süreçte çalıştırır ve kameranın
-# kimliğini bu ortam değişkenleriyle verir. Şablondaki "Yangın Kamera Kodu" girişi o zaman yok sayılır.
-ORTAM_KAMERA = "YANGIN_KAMERA"        # "kod#koşu"
-ORTAM_ADRES = "YANGIN_KAMERA_ADRES"   # canlı kameranın akış adresi (şifre içerebilir: dosyaya yazılmaz)
-ORTAM_DUR = "YANGIN_DUR"              # bu dosya oluşunca akış biter: açık olaylar kapanış kaydı bırakır
-ORTAM_DENEME_SONUC = "YANGIN_DENEME_SONUC"  # deneme koşusunda modelin açılıp açılmadığı bu dosyaya yazılır
+# kimliğini bu ortam değişkenleriyle verir. Şablondaki "Duruş Kamera Kodu" girişi o zaman yok sayılır.
+ORTAM_KAMERA = "DURUS_KAMERA"        # "kod#koşu"
+ORTAM_ADRES = "DURUS_KAMERA_ADRES"   # canlı kameranın akış adresi (şifre içerebilir: dosyaya yazılmaz)
+ORTAM_DUR = "DURUS_DUR"              # bu dosya oluşunca akış biter: açık olaylar kapanış kaydı bırakır
+ORTAM_DENEME_SONUC = "DURUS_DENEME_SONUC"  # deneme koşusunda modelin açılıp açılmadığı bu dosyaya yazılır
 DENEME_KOD = "_deneme"                # panelin lisans kontrolü: kamera yok, siyah kare ile model (ve lisans) sınanır
 ANALIZ_ARALIGI = 0.5   # saniye: kareler en çok bu sıklıkla analiz edilir (işlemcide bir analiz yaklaşık 0,25 sn sürer)
 ANALIZ_DINLENME = 0.1  # saniye: canlı akışta bir analiz bittikten sonra en az bu kadar beklenir (yavaş bilgisayar kilitlenmesin)
@@ -152,7 +152,7 @@ def _video_ac(state: dict, kod: str, kosu: str) -> str | None:
     if kamera.get("tur") in ("rtsp", "onvif", "http"):
         adres = os.environ.get(ORTAM_ADRES, "")
         if not adres:
-            return "hata: kameranın akış adresi verilmedi (sahneyi Yangın Kamera paneli başlatır)"
+            return "hata: kameranın akış adresi verilmedi (sahneyi Duruş Kamera paneli başlatır)"
         state.update(kod=kod, canli=_CanliOkuyucu(adres), sira=0, n=0, bitti=False)
         return None
     if kamera.get("tur") != "dosya":

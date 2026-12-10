@@ -3,7 +3,7 @@
   python egitim/dene_kurulum.py
 
 Akış: resmî kurucuyu indir ve SHA-256 ile doğrula → Visual C++ yoksa Microsoft'tan indir, imzasını
-doğrula, kur → Studio'yu sessizce kur, olmazsa resmî kurulum penceresini aç. Studio penceresi açılmaz (Yangın Kamera Studio'yu
+doğrula, kur → Studio'yu sessizce kur, olmazsa resmî kurulum penceresini aç. Studio penceresi açılmaz (Duruş Kamera Studio'yu
 arayüzsüz kullanır); lisans kodu Studio'nun kendi komutuyla (studio verify) arayüzsüz kaydedilir.
 Algılama modeli: kurulum dosyası ve panel aynı adres ve özetle indirir; indirme yerel bir HTTP sunucusuyla sınanır
 (doğru dosya, özeti tutmayan dosya, HTML sayfası, yarım kalan indirme).
@@ -196,7 +196,7 @@ class StudioKurulumTesti(unittest.TestCase):
         self.assertEqual(komut[0], str(self.hedef / "Python" / "python.exe"))
         self.assertEqual(komut[1:], ["-c", kurulum.VERIFY])
         self.assertNotIn(kod, " ".join(komut))  # kod komut satırında görünmez
-        self.assertEqual(calistir.call_args.kwargs["env"]["YANGIN_LISANS_KODU"], kod)
+        self.assertEqual(calistir.call_args.kwargs["env"]["DURUS_LISANS_KODU"], kod)
         self.assertNotIn(kod, "".join(str(p) for p in self.veri.rglob("*")) if self.veri.exists() else "")
 
     def test_reddedilen_lisans_kodu_hata_metninde_gorunmez(self):
@@ -220,7 +220,7 @@ class StudioKurulumTesti(unittest.TestCase):
     def test_kurulum_dosyasi_ayni_studio_kurucusunu_kullanir(self):
         import re
 
-        iss = (Path(__file__).resolve().parent.parent / "kurulum" / "YanginKamera.iss").read_text(encoding="utf-8")
+        iss = (Path(__file__).resolve().parent.parent / "kurulum" / "DurusKamera.iss").read_text(encoding="utf-8")
         tanim = dict(re.findall(r'^#define (\w+) "([^"]*)"', iss, flags=re.M))
         self.assertEqual(tanim["StudioUrl"], kurulum.KURULUM_URL)
         self.assertEqual(tanim["StudioSha256"], self.gercek_sha)
@@ -242,7 +242,7 @@ class ModelSozlesmesiTesti(unittest.TestCase):
     def test_kurulum_dosyasi_ayni_modeli_indirir(self):
         import re
 
-        iss = (KOK / "kurulum" / "YanginKamera.iss").read_text(encoding="utf-8")
+        iss = (KOK / "kurulum" / "DurusKamera.iss").read_text(encoding="utf-8")
         tanim = dict(re.findall(r'^#define (\w+) "([^"]*)"\s*$', iss, flags=re.M))
         self.assertEqual(tanim["ModelAdi"], kurulum.MODEL_ADI)
         self.assertEqual(int(tanim["ModelBoyut"]), kurulum.MODEL_BOYUT)
@@ -269,7 +269,7 @@ class ModelSozlesmesiTesti(unittest.TestCase):
             self.assertEqual(hashlib.file_digest(f, "sha256").hexdigest(), kurulum.MODEL_SHA256)
 
     def test_paket_exe_ye_buyuk_modeli_koymaz(self):
-        spec = (KOK / "kurulum" / "YanginKamera.spec").read_text(encoding="utf-8")
+        spec = (KOK / "kurulum" / "DurusKamera.spec").read_text(encoding="utf-8")
         self.assertIn("[isaret, dll]]", spec)
         self.assertNotIn("[isaret, dll, *modeller]", spec)
         self.assertIn('"__pycache__" not in ad', spec)

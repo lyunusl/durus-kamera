@@ -18,7 +18,7 @@ from pathlib import Path
 
 sys.stdout.reconfigure(encoding="utf-8")
 kok = Path(__file__).resolve().parent.parent
-os.environ["YANGIN_KAMERA_VERI"] = tempfile.mkdtemp(prefix="yangin_yerlesim_veri_")
+os.environ["DURUS_KAMERA_VERI"] = tempfile.mkdtemp(prefix="yangin_yerlesim_veri_")
 sys.path.insert(0, str(kok))
 
 import studio  # noqa: E402
@@ -32,8 +32,8 @@ def denetle(ad, kosul):
 
 
 kaynak = Path(tempfile.mkdtemp(prefix="yangin_yerlesim_kaynak_"))
-hedef = Path(tempfile.mkdtemp(prefix="yangin_yerlesim_hedef_")) / "yangin_engine"
-for ad, dosyalar in {"yangin_motor": {"__init__.py": b"", "blok.py": b"x = 1\n", "alt/kural.py": b"y = 2\n"},
+hedef = Path(tempfile.mkdtemp(prefix="yangin_yerlesim_hedef_")) / "durus_engine"
+for ad, dosyalar in {"durus_motor": {"__init__.py": b"", "blok.py": b"x = 1\n", "alt/kural.py": b"y = 2\n"},
                      "modeller": {"buyuk.onnx": os.urandom(1_300_000), "kucuk.onnx": os.urandom(4000)},
                      "deps": {"onnxruntime/capi/kitaplik.pyd": os.urandom(50_000), "onnxruntime/__init__.py": b"# ort\n"}}.items():
     for goreli, icerik in dosyalar.items():
@@ -77,8 +77,8 @@ for p in kaynak.rglob("*"):
 denetle("yalnızca dosya tarihleri değişince kopya yok, surum.txt aynı kalır", yerlestir() == [] and surum() == s1)
 
 print("İçerik değişikliği")
-(kaynak / "yangin_motor/blok.py").write_bytes(b"x = 2\n")  # aynı boyut, farklı içerik
-denetle("aynı boyutta ama içeriği değişen dosya kopyalanır", yerlestir() == ["blok.py"] and (hedef / "yangin_motor/blok.py").read_bytes() == b"x = 2\n")
+(kaynak / "durus_motor/blok.py").write_bytes(b"x = 2\n")  # aynı boyut, farklı içerik
+denetle("aynı boyutta ama içeriği değişen dosya kopyalanır", yerlestir() == ["blok.py"] and (hedef / "durus_motor/blok.py").read_bytes() == b"x = 2\n")
 denetle("içerik değişince surum.txt değişir (bloklar motoru yeniden yükler)", surum()[0] != s1[0])
 buyuk = bytearray((kaynak / "modeller/buyuk.onnx").read_bytes())
 buyuk[-10] ^= 0xFF
@@ -93,13 +93,13 @@ buyuk_yol.write_bytes(buyuk)
 os.utime(buyuk_yol, ns=(onceki_tarih.st_atime_ns, onceki_tarih.st_mtime_ns))
 denetle("büyük modelin yalnız ortası değişince aynı boyut ve tarihte bile kopyalanır",
         yerlestir() == ["buyuk.onnx"] and (hedef / "modeller/buyuk.onnx").read_bytes() == buyuk and surum()[0] != onceki_surumu)
-(kaynak / "yangin_motor/alt/kural.py").unlink()
-(kaynak / "yangin_motor/yeni.py").write_bytes(b"z = 3\n")
+(kaynak / "durus_motor/alt/kural.py").unlink()
+(kaynak / "durus_motor/yeni.py").write_bytes(b"z = 3\n")
 k = yerlestir()
-denetle("kaynaktan silinen dosya hedeften de silinir, yeni dosya eklenir", k == ["yeni.py"] and not (hedef / "yangin_motor/alt/kural.py").exists())
-(hedef / "yangin_motor/__pycache__").mkdir()
-(hedef / "yangin_motor/__pycache__/blok.cpython-312.pyc").write_bytes(b"pyc")
-denetle("Studio'nun yazdığı __pycache__ dosyalarına dokunulmaz", yerlestir() == [] and (hedef / "yangin_motor/__pycache__/blok.cpython-312.pyc").exists())
+denetle("kaynaktan silinen dosya hedeften de silinir, yeni dosya eklenir", k == ["yeni.py"] and not (hedef / "durus_motor/alt/kural.py").exists())
+(hedef / "durus_motor/__pycache__").mkdir()
+(hedef / "durus_motor/__pycache__/blok.cpython-312.pyc").write_bytes(b"pyc")
+denetle("Studio'nun yazdığı __pycache__ dosyalarına dokunulmaz", yerlestir() == [] and (hedef / "durus_motor/__pycache__/blok.cpython-312.pyc").exists())
 
 print("Eski biçimli işaret (dosya tarihine bağlı imza)")
 (hedef / "deps.surum").write_text("2:50006:1794383544", encoding="ascii")
@@ -220,7 +220,7 @@ import yollar  # noqa: E402
 betik = ("import sys; sys.frozen = True; import yollar; "
          "print(yollar.MODELLER == yollar.VERI / 'modeller', yollar.MODEL.parent == yollar.MODELLER, "
          "yollar.PAKET_MODELLER == yollar.MOTOR / 'modeller', hasattr(yollar, 'modelleri_hazirla'))")
-ortam = dict(os.environ, YANGIN_KAMERA_VERI=str(veri.parent))
+ortam = dict(os.environ, DURUS_KAMERA_VERI=str(veri.parent))
 cikti = subprocess.run([sys.executable, "-c", betik], cwd=str(kok), env=ortam, capture_output=True, text=True).stdout.split()
 denetle("exe'de indirilen model veri klasöründe, paket dosyaları programla gelen klasörde; veri klasörüne paket kopyalanmaz",
         cikti == ["True", "True", "True", "False"])

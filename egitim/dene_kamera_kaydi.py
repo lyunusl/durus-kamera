@@ -19,7 +19,7 @@ from pathlib import Path
 
 sys.stdout.reconfigure(encoding="utf-8")
 kok = Path(__file__).resolve().parent.parent
-os.environ["YANGIN_KAMERA_VERI"] = tempfile.mkdtemp(prefix="yangin_kayit_")
+os.environ["DURUS_KAMERA_VERI"] = tempfile.mkdtemp(prefix="yangin_kayit_")
 sys.path.insert(0, str(kok))
 
 import uygulama  # noqa: E402

@@ -1,8 +1,8 @@
 @echo off
-rem Tek dosyalik YanginKamera exe'sini derler (hedef bilgisayarda Python ya da kurulum gerekmez).
-rem   kurulum\derle.cmd            Community paketi: dist\community\YanginKamera-community.exe
-rem   kurulum\derle.cmd duz        duz modelle (gelistirme): dist\YanginKamera.exe
-rem Inno Setup 6 kuruluysa ayrica kurulum dosyasi: dist\kurulum\YanginKamera-Kurulum-0.1.0.exe
+rem Tek dosyalik DurusKamera exe'sini derler (hedef bilgisayarda Python ya da kurulum gerekmez).
+rem   kurulum\derle.cmd            Community paketi: dist\community\DurusKamera-community.exe
+rem   kurulum\derle.cmd duz        duz modelle (gelistirme): dist\DurusKamera.exe
+rem Inno Setup 6 kuruluysa ayrica kurulum dosyasi: dist\kurulum\DurusKamera-Kurulum-0.1.0.exe
 setlocal
 cd /d "%~dp0.."
 
@@ -28,30 +28,30 @@ for %%S in (dene_kurulum dene_motor_yerlesimi dene_arayuzsuz dene_model_lisansi 
     .venv\Scripts\python egitim\%%S.py >nul 2>&1 || (echo %%S basarisiz & goto :hata)
   )
 )
-if not exist kurulum\sahne\yangin-kamera.pmod (
-  echo Hazir sahne yok: kurulum\sahne\yangin-kamera.pmod
+if not exist kurulum\sahne\durus-kamera.pmod (
+  echo Hazir sahne yok: kurulum\sahne\durus-kamera.pmod
   echo README'deki adimlarla bir kez uretin: kurulum\sablon.py, sonra Studio'da Farkli Kaydet.
   goto :hata
 )
 .venv\Scripts\python kurulum\simge.py >nul || goto :hata
 
 if /i "%KIP%"=="duz" (
-  set YANGIN_MODEL_PAKETI=
-  .venv\Scripts\python -m PyInstaller kurulum\YanginKamera.spec --noconfirm --clean --distpath dist --workpath build\duz || goto :hata
+  set DURUS_MODEL_PAKETI=
+  .venv\Scripts\python -m PyInstaller kurulum\DurusKamera.spec --noconfirm --clean --distpath dist --workpath build\duz || goto :hata
   echo.
-  echo Hazir: %cd%\dist\YanginKamera.exe
+  echo Hazir: %cd%\dist\DurusKamera.exe
 ) else (
-  set YANGIN_MODEL_PAKETI=%KIP%
-  .venv\Scripts\python -m PyInstaller kurulum\YanginKamera.spec --noconfirm --clean --distpath dist\%KIP% --workpath build\%KIP% || goto :hata
+  set DURUS_MODEL_PAKETI=%KIP%
+  .venv\Scripts\python -m PyInstaller kurulum\DurusKamera.spec --noconfirm --clean --distpath dist\%KIP% --workpath build\%KIP% || goto :hata
   echo.
-  echo Hazir: %cd%\dist\%KIP%\YanginKamera-%KIP%.exe
+  echo Hazir: %cd%\dist\%KIP%\DurusKamera-%KIP%.exe
 )
 
 set ISCC=%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe
 if not exist "%ISCC%" set ISCC=%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe
 if exist "%ISCC%" (
-  "%ISCC%" /Q /DKip=%KIP% kurulum\YanginKamera.iss || goto :hata
-  echo Kurulum dosyasi: %cd%\dist\kurulum\YanginKamera-Kurulum-0.1.0.exe
+  "%ISCC%" /Q /DKip=%KIP% kurulum\DurusKamera.iss || goto :hata
+  echo Kurulum dosyasi: %cd%\dist\kurulum\DurusKamera-Kurulum-0.1.0.exe
 ) else (
   echo Inno Setup 6 kurulu degil: kurulum dosyasi uretilmedi. Kurmak icin: winget install JRSoftware.InnoSetup
 )

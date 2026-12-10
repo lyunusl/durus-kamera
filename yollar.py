@@ -1,8 +1,8 @@
 """Klasörler ve programla gelen dosyalar.
 
 KAYNAK: programla gelen dosyalar (web sayfaları, motor, örnekler). Exe'de geçici açılma klasörü.
-VERI:   kullanıcının verisi (ayarlar, veritabanı, klipler). Exe'de %LOCALAPPDATA%\\YanginKamera,
-        kaynak koddan çalışırken proje içindeki veri/ klasörü. YANGIN_KAMERA_VERI ortam değişkeniyle değiştirilebilir.
+VERI:   kullanıcının verisi (ayarlar, veritabanı, klipler). Exe'de %LOCALAPPDATA%\\DurusKamera,
+        kaynak koddan çalışırken proje içindeki veri/ klasörü. DURUS_KAMERA_VERI ortam değişkeniyle değiştirilebilir.
 """
 from __future__ import annotations
 
@@ -13,13 +13,13 @@ import sys
 from pathlib import Path
 
 SURUM = "0.1.0"
-UYGULAMA = "YanginKamera"
+UYGULAMA = "DurusKamera"
 DONDURULMUS = bool(getattr(sys, "frozen", False))
 KAYNAK = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
 
 
 def _veri() -> Path:
-    ortam = os.environ.get("YANGIN_KAMERA_VERI")
+    ortam = os.environ.get("DURUS_KAMERA_VERI")
     if ortam:
         return Path(ortam).resolve()
     if DONDURULMUS:
@@ -36,7 +36,7 @@ GENEL_AYAR = VERI / "genel.json"
 
 WEB = KAYNAK / "web"
 ORNEKLER = KAYNAK / "ornekler"
-MOTOR = KAYNAK / "motor"                                    # AugeLab Studio'ya yerleştirilen motor (yangin_motor, modeller, deps)
+MOTOR = KAYNAK / "motor"                                    # AugeLab Studio'ya yerleştirilen motor (durus_motor, modeller, deps)
 # PAKET_MODELLER: programla gelen model paketi dosyaları (işaret, DLL; düz derlemede düz model). Güvenilir kopyadır.
 # MODELLER: büyük model dosyasının yeri. Exe'de veri klasöründedir: kurulumda (ya da ilk açılışta panelde) indirilip
 # oraya konur ve motora yalnızca SHA-256 ile doğrulanmışsa girer (studio_kurulum.motor_modelleri). Kaynak koddan ikisi aynıdır.

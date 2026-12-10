@@ -1,6 +1,6 @@
 # Atıflar ve üçüncü taraf bileşenler
 
-Yangın Kamera'nın kodu GNU AGPL-3.0 lisanslıdır. [Lisans](LICENSE)
+Duruş Kamera'nın kodu GNU AGPL-3.0 lisanslıdır. [Lisans](LICENSE)
 
 ## Model
 

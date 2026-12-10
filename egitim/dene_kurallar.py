@@ -1,10 +1,10 @@
-"""Yangın kurallarını (motor/yangin_motor/kural.py) yapay tespit dizileriyle sınar; model ve Studio gerekmez.
+"""Yangın kurallarını (motor/durus_motor/kural.py) yapay tespit dizileriyle sınar; model ve Studio gerekmez.
 
   python egitim/dene_kurallar.py
 
 Her durum bir tespit dizisidir (saniyede iki analiz, gerçekteki gibi) ve her kural için bir beklenti taşır:
 "var" = en az bir olay başlamalı, "yok" = hiç olay başlamamalı (yanlış alarm denetimi). Ardından zamanlama, kapanma,
-bölge ve risk puanı denetimleri gelir. Sonuç sayıları motor/yangin_motor/sinama.py dosyasına yazılır; panel bunları
+bölge ve risk puanı denetimleri gelir. Sonuç sayıları motor/durus_motor/sinama.py dosyasına yazılır; panel bunları
 Kurallar ekranında gösterir.
 
 Bu sınama kural mantığını ölçer, modeli değil: tespitler elle üretilmiştir.
@@ -17,7 +17,7 @@ sys.stdout.reconfigure(encoding="utf-8")
 kok = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(kok / "motor"))
 
-from yangin_motor import katalog, kural  # noqa: E402
+from durus_motor import katalog, kural  # noqa: E402
 
 katalog.eksik_modeller = lambda klasor=None: {}  # kurallar model dosyası olmadan da sınanır
 
@@ -179,7 +179,7 @@ denetle("düşük: alev 0,45 / duman 0,30 · yüksek: alev 0,20 / duman 0,15",
 
 # ---------------------------------------------------------------- sonuç dosyası
 satirlar = [f'    "{k}": {{"yakalanan": {v["yakalanan"]}, "beklenen": {v["beklenen"]}, "yanlis": {v["yanlis"]}, "denetim": {v["denetim"]}}},' for k, v in sayim.items()]
-(kok / "motor" / "yangin_motor" / "sinama.py").write_text(
+(kok / "motor" / "durus_motor" / "sinama.py").write_text(
     '"""Kural sınamalarının sonucu. Bu dosyayı egitim/dene_kurallar.py yazar; elle değiştirmeyin.\n\n'
     "yakalanan/beklenen: durumun bulunduğu yapay tespit dizilerinden kaçında olay başladı · yanlis/denetim: durumun\n"
     'bulunmadığı dizilerden kaçında yanlış olay başladı. Tespitler elle üretilmiştir; model bu sınamada çalışmaz.\n"""\n'

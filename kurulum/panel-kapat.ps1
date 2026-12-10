@@ -4,7 +4,7 @@
 param([Parameter(Mandatory = $true)][string]$Uygulama)
 $ErrorActionPreference = 'SilentlyContinue'
 $hedef = [IO.Path]::GetFullPath($Uygulama)
-function Surecler { @(Get-Process -Name YanginKamera -ErrorAction SilentlyContinue | Where-Object { $_.Path -and ($_.Path -ieq $hedef) }) }
+function Surecler { @(Get-Process -Name DurusKamera -ErrorAction SilentlyContinue | Where-Object { $_.Path -and ($_.Path -ieq $hedef) }) }
 $ilk = Surecler
 if ($ilk.Count -eq 0) { exit 0 }
 $portlar = @(Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue |

@@ -20,7 +20,7 @@ from pathlib import Path
 
 sys.stdout.reconfigure(encoding="utf-8")
 kok = Path(__file__).resolve().parent.parent
-os.environ["YANGIN_KAMERA_VERI"] = tempfile.mkdtemp(prefix="yangin_is_akisi_")
+os.environ["DURUS_KAMERA_VERI"] = tempfile.mkdtemp(prefix="yangin_is_akisi_")
 sys.path.insert(0, str(kok))
 sys.path.insert(0, str(kok / "motor"))
 
@@ -30,7 +30,7 @@ import kamera  # noqa: E402
 import kuyruk  # noqa: E402
 import studio  # noqa: E402
 import uygulama  # noqa: E402
-from yangin_motor import blok  # noqa: E402
+from durus_motor import blok  # noqa: E402
 
 KOD, KOSU = "dnm", "k1"
 sonuc: list[tuple[str, bool]] = []

@@ -1,4 +1,4 @@
-"""Kamera bağlantısı: bağlantıyı dene, bölge çizmek için kare al, kayıt al (Yangın Kamera).
+"""Kamera bağlantısı: bağlantıyı dene, bölge çizmek için kare al, kayıt al (Duruş Kamera).
 
 Ayar dosyasındaki "kamera" alanı:
 
@@ -33,7 +33,7 @@ import sys
 import threading
 import time
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import parse_qsl, quote, unquote_plus
 
 import yollar
 
@@ -51,9 +51,67 @@ MARKALAR = {
 }
 
 
+# Adresin sorgu kısmında şifre ya da erişim anahtarı taşıyan parametrelerin adları (yüzde kodu çözülmüş, casefold edilmiş
+# biçimde karşılaştırılır: "PASSWORD", "pass%77ord", "%70wd" de gizlidir). Kullanıcı adı (user, username) gizli sayılmaz;
+# adresin kullanıcı kısmındaki ad gibi kaydedilir.
+GIZLI_ADLAR = frozenset({"pass", "password", "passwd", "pwd", "psw", "sifre", "şifre", "parola", "token", "access_token",
+                         "auth", "authorization", "api_key", "apikey", "key", "secret"})
+# Tek ayrıştırıcı: kaydetme (sorgu_sifresini_ayir), ekranda gösterme (maskele) ve Studio günlüğünü maskeleme
+# (studio.maskeleyici) aynı deseni ve aynı ad denetimini kullanır. Ham metin parça parça taranır: gizli olmayan
+# parametreler olduğu gibi kalır (yeniden kodlanmaz). Değer boşlukta da biter: günlük satırında kısaltılmış adres olabilir.
+_PARAMETRE = re.compile(r"([?&;])([^=&;?#\s]+)=([^&;#\s]*)")
+
+
+def _gizli_ad(ham_ad: str) -> str | None:
+    """Parametre adı gizliyse kodu çözülmüş, casefold edilmiş adı; değilse None. `+` boşluk sayılır (urllib gibi)."""
+    try:
+        cozulmus = parse_qsl(ham_ad + "=", keep_blank_values=True)
+    except ValueError:
+        return None
+    ad = (cozulmus[0][0] if cozulmus else unquote_plus(ham_ad)).strip().casefold()
+    ad = ad.replace("i̇", "i").replace("ı", "i")  # "ŞİFRE".casefold() ve noktasız ı
+    return ad if ad in GIZLI_ADLAR else None
+
+
+def gizli_parametreler(metin: str, yerine: str | None = None) -> tuple[str, list[tuple[str, str]]]:
+    """Metindeki ([?&;] ile başlayan) gizli parametreleri bulur; `yerine` verilirse değerlerini onunla değiştirir ({sifre}
+    yer tutucusu olduğu gibi kalır). Dönüş: (yeni metin, [(çözülmüş ad, ham değer)] boş olmayan değerler)."""
+    bulunan: list[tuple[str, str]] = []
+
+    def degistir(m: re.Match) -> str:
+        ayirici, ham_ad, deger = m.groups()
+        ad = _gizli_ad(ham_ad)
+        if ad is None or not deger:
+            return m.group(0)
+        bulunan.append((ad, deger))
+        if yerine is None or deger == "{sifre}":
+            return m.group(0)
+        return f"{ayirici}{ham_ad}={yerine}"
+
+    return _PARAMETRE.sub(degistir, metin), bulunan
+
+
+def gizli_sorgu_degerleri(adres: str) -> list[tuple[str, str]]:
+    """Adresin sorgusundaki boş olmayan şifre/anahtar parametreleri: [(çözülmüş ad, değer)] (değer adreste yazıldığı gibi)."""
+    bas = adres.find("?")
+    return gizli_parametreler(adres[bas:])[1] if bas >= 0 else []
+
+
+def sorgu_sifresini_ayir(adres: str) -> tuple[str, bool]:
+    """Sorgudaki şifre/anahtar değerlerini {sifre} yapar (ayar dosyasına yazılmasın). Dönüş: (yeni adres, değişti mi).
+    Değer çalışırken şifre kutusundan (ya da ortam değişkeninden) gelir. Adres başına tek gizli değer desteklenir: farklı
+    değerli birden çok gizli parametre varsa panel ayarı kaydetmez (uygulama.sifreyi_temizle)."""
+    bas = adres.find("?")
+    if bas < 0:
+        return adres, False
+    sorgu, bulunan = gizli_parametreler(adres[bas:], "{sifre}")
+    return adres[:bas] + sorgu, any(deger != "{sifre}" for _, deger in bulunan)
+
+
 def maskele(url: str) -> str:
-    """Adresi ekrana yazarken şifreyi gizler."""
-    return re.sub(r"(://[^:/@]+:)[^@]*@", r"\1****@", url)
+    """Adresi ekrana yazarken şifreyi gizler: adresin kullanıcı kısmındaki şifre ve sorgudaki şifre/anahtar değerleri."""
+    url = re.sub(r"(://[^:/@]+:)[^@]*@", r"\1****@", url)
+    return gizli_parametreler(url, "****")[0]
 
 
 def sifre_gerekli(ayar: dict) -> bool:

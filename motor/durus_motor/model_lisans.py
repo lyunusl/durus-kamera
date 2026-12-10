@@ -1,4 +1,4 @@
-"""Yangın Kamera model paketinin lisans hatası."""
+"""Duruş Kamera model paketinin lisans hatası."""
 from __future__ import annotations
 
 

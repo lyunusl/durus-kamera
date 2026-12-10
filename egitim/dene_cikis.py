@@ -156,8 +156,8 @@ def eposta():
         time.sleep(0.3)
         kontrol("E-posta: sunucu iletiyi aldı, iki alıcı", len(gelen) == 1 and len(gelen[0][1]) == 2, str(gelen[0][:2]) if gelen else "")
         kontrol("E-posta: konu satırında kural ve kamera", bool(gelen) and "Subject:" in gelen[0][2])
-        tamam, mesaj = baglanti.dene({"tur": "eposta", "sunucu": "127.0.0.1", "port": 8025, "tls": False, "alicilar": ["a@ornek.test"], "kullanici": "x", "sifre_degiskeni": "YANGIN_YOK_BOYLE_DEGISKEN"})
-        kontrol("E-posta: şifre değişkeni yoksa gönderilmez", not tamam and "YANGIN_YOK_BOYLE_DEGISKEN" in mesaj, mesaj)
+        tamam, mesaj = baglanti.dene({"tur": "eposta", "sunucu": "127.0.0.1", "port": 8025, "tls": False, "alicilar": ["a@ornek.test"], "kullanici": "x", "sifre_degiskeni": "DURUS_YOK_BOYLE_DEGISKEN"})
+        kontrol("E-posta: şifre değişkeni yoksa gönderilmez", not tamam and "DURUS_YOK_BOYLE_DEGISKEN" in mesaj, mesaj)
     finally:
         denetci.stop()
 

@@ -1,15 +1,15 @@
-# Yangın Kamera
+# Duruş Kamera
 
-Yangın Kamera, güvenlik kameralarının ve video kayıtlarının görüntüsünde alev ve duman arar. Gördüğünde uyarı verir; uyarıları, işaretli kareleri ve olay kliplerini bir panelde toplar.
+Duruş Kamera, güvenlik kameralarının ve video kayıtlarının görüntüsünde alev ve duman arar. Gördüğünde uyarı verir; uyarıları, işaretli kareleri ve olay kliplerini bir panelde toplar.
 
 Kamerayla çalışan bir **erken uyarı yardımcısıdır; onaylı yangın algılama ve ihbar sisteminin yerini tutmaz.** Duman dedektörünüzü, yangın ihbar sisteminizi ve söndürme sisteminizi olduğu gibi kullanmaya devam edin.
 
 <p align="center">
-  <a href="https://github.com/lyunusl/yangin-kamera/releases/latest/download/YanginKamera-Kurulum-0.1.0.exe">
-    <img src="https://img.shields.io/badge/Windows%20i%C3%A7in%20indir-Yang%C4%B1n%20Kamera-C62828?style=for-the-badge&logo=windows&logoColor=white" alt="Windows için Yangın Kamera'yı indir" height="56">
+  <a href="https://github.com/lyunusl/durus-kamera/releases/latest/download/DurusKamera-Kurulum-0.1.0.exe">
+    <img src="https://img.shields.io/badge/Windows%20i%C3%A7in%20indir-Yang%C4%B1n%20Kamera-C62828?style=for-the-badge&logo=windows&logoColor=white" alt="Windows için Duruş Kamera'yı indir" height="56">
   </a>
   <br>
-  <sub>Windows 10/11 (64 bit) · <a href="https://github.com/lyunusl/yangin-kamera/releases/latest">Sürüm notları</a></sub>
+  <sub>Windows 10/11 (64 bit) · <a href="https://github.com/lyunusl/durus-kamera/releases/latest">Sürüm notları</a></sub>
 </p>
 
 <!-- TODO ekran görüntüsü: Kontrol Odası (kamera karoları ve açık uyarılar). -->
@@ -45,7 +45,7 @@ Kurallar kayan bir zaman penceresinde değerlendirilir: tek bir gürültülü ka
 1. Kamera akışını veya video dosyasını ekleyin.
 2. İsterseniz görüntü üzerinde kritik ve izinli ateş bölgelerini çizin.
 3. Analizi başlatın. Görüntüyü bilgisayarınızdaki **AugeLab Studio** arka planda işler; Studio penceresi açılmaz.
-4. Uyarıları, klipleri ve raporları Yangın Kamera panelinde inceleyin.
+4. Uyarıları, klipleri ve raporları Duruş Kamera panelinde inceleyin.
 
 Programda dört kısa örnek video ve hazır kamera ayarları bulunur. Önce **Ayarlar → Örnek analizi çalıştır** ile paneli deneyebilirsiniz.
 
@@ -53,15 +53,15 @@ Programda dört kısa örnek video ve hazır kamera ayarları bulunur. Önce **A
 
 Yukarıdaki **Windows için indir** düğmesiyle kurulum dosyasını indirip çalıştırın. Kurulum adım adım ilerler:
 
-1. **Yangın Kamera** bu kullanıcı için kurulur (yönetici izni gerekmez).
-2. **Algılama modeli**: şifreli model dosyası (yaklaşık 210 MB) kurulum sırasında Google Drive'dan indirilir ve SHA-256 özetiyle doğrulanır. İndirme olmazsa kurulum yine tamamlanır; Yangın Kamera ilk açılışta modeli kendisi indirir.
+1. **Duruş Kamera** bu kullanıcı için kurulur (yönetici izni gerekmez).
+2. **Algılama modeli**: şifreli model dosyası (yaklaşık 210 MB) kurulum sırasında Google Drive'dan indirilir ve SHA-256 özetiyle doğrulanır. İndirme olmazsa kurulum yine tamamlanır; Duruş Kamera ilk açılışta modeli kendisi indirir.
 3. **AugeLab Studio** kurulu değilse resmî kurulum dosyası indirilir, doğrulanır ve sessizce kurulur. Visual C++ bileşeni eksikse Microsoft'tan kurulur; Windows izin sorabilir.
 4. **AugeLab hesabı**: hesabınız yoksa düğmeyle tarayıcıda oluşturun.
-5. **Lisans kodu**: hesabınızdaki lisans kodunu yapıştırın. Kod, Studio penceresi açılmadan Studio'ya kaydedilir; Yangın Kamera onu saklamaz.
+5. **Lisans kodu**: hesabınızdaki lisans kodunu yapıştırın. Kod, Studio penceresi açılmadan Studio'ya kaydedilir; Duruş Kamera onu saklamaz.
 
-Kurulum bitince Yangın Kamera açılır ve panel tarayıcınızda görünür (`http://127.0.0.1:8790`). Studio'nun hazır olduğu kısa bir arka plan denemesiyle doğrulanır. Bir adımı atladıysanız paneldeki kurulum sihirbazı aynı adımları gösterir.
+Kurulum bitince Duruş Kamera açılır ve panel tarayıcınızda görünür (`http://127.0.0.1:8850`). Studio'nun hazır olduğu kısa bir arka plan denemesiyle doğrulanır. Bir adımı atladıysanız paneldeki kurulum sihirbazı aynı adımları gösterir.
 
-Analiz, arayüzsüz kullanıma izin veren etkin bir AugeLab Studio lisansıyla çalışır. Model paketi korumalıdır: yalnızca AugeLab Studio'nun içinde, etkin lisansla açılır. İlk kurulum, model indirme ve lisans etkinleştirme için internet gerekir. İndirilen model kullanıcı verisiyle birlikte `%LOCALAPPDATA%\YanginKamera\modeller` klasöründe durur ve program kaldırılınca silinmez.
+Analiz, arayüzsüz kullanıma izin veren etkin bir AugeLab Studio lisansıyla çalışır. Model paketi korumalıdır: yalnızca AugeLab Studio'nun içinde, etkin lisansla açılır. İlk kurulum, model indirme ve lisans etkinleştirme için internet gerekir. İndirilen model kullanıcı verisiyle birlikte `%LOCALAPPDATA%\DurusKamera\modeller` klasöründe durur ve program kaldırılınca silinmez.
 
 ## Kamera ve veri
 
@@ -76,7 +76,7 @@ Analiz bilgisayarınızda yapılır; görüntü internete gönderilmez. Olay kar
 - Kurallar yapay tespit dizileriyle sınandı. "Alev büyüyor" ve "Duman yayılıyor" deneyseldir: modelin kutu alanı gerçek görüntüde ölçülmedi.
 - Analiz işlemcide saniyede yaklaşık **iki kare** yapılır (hızlı bir masaüstünde kare başına yaklaşık 0,25 saniye). Uyarı, alev ya da duman göründükten en erken bir-iki saniye sonra çıkar.
 - Model, alevi bazen sıfır boyutlu kutularla bildirir; bunlar atılır. Böyle karelerde alev sayılmayabilir.
-- Birden çok kamera birlikte izlenir (varsayılan en çok 8; `YANGIN_EN_COK_CANLI` ortam değişkeniyle değişir). Her kamera ayrı bir arayüzsüz AugeLab Studio süreci açar ve modeli kendi belleğine yükler; çok kameralı yük gerçek Studio'da ölçülmedi. İzlenen kameralar program yeniden açılınca kendiliğinden başlar; kamera şifresi kaydedilmediği için şifreli kamera, şifre panelde yeniden yazılana kadar bekler. USB kamera desteklenmez.
+- Birden çok kamera birlikte izlenir (varsayılan en çok 8; `DURUS_EN_COK_CANLI` ortam değişkeniyle değişir). Her kamera ayrı bir arayüzsüz AugeLab Studio süreci açar ve modeli kendi belleğine yükler; çok kameralı yük gerçek Studio'da ölçülmedi. İzlenen kameralar program yeniden açılınca kendiliğinden başlar; kamera şifresi kaydedilmediği için şifreli kamera, şifre panelde yeniden yazılana kadar bekler. USB kamera desteklenmez.
 - Gerçek IP kamera, ONVIF cihazı ve kayıt cihazıyla uçtan uca test yapılmadı; ONVIF akışı yerel bir test cihazıyla sınandı. Kurulum temiz bir Windows ortamında (Windows Sandbox), AugeLab Studio kurulu değilken denendi: model Google Drive'dan indirilip doğrulandı, Studio kuruldu ve panel açıldı. Lisans kabulü ve dört örnek klibin Studio penceresi açılmadan analizi, modelin kurulum dosyasının içinde geldiği önceki derlemeyle aynı ortamda (Studio kuruluyken ve değilken) denenmişti; indirilen modelle analiz, Studio'su kurulu bir bilgisayarda yeniden denendi.
 - Bildirim ve kontrol çıkışları ikaz ve entegrasyon içindir. Emniyet durdurması ya da söndürme tetiklemesi olarak kullanılmaz.
 
@@ -94,13 +94,13 @@ Copy-Item kurulum\community-modeller\* motor\modeller\
 .venv\Scripts\python uygulama.py
 ```
 
-Panel `http://127.0.0.1:8790` adresinde açılır. AugeLab Studio kurulu ve lisanslı olmalıdır; panel Studio'yu açmaz, her kamera için `python -m studio run` ile arka planda çalıştırır. Korumalı model paketi `kurulum\community-modeller` klasöründedir; şifreli model dosyası (`yangin-duman-512.onnx.isgm`, 210 MB) GitHub'ın dosya sınırını aştığı için depoda değil, Google Drive'dadır ve yukarıdaki komutla indirilir (SHA-256 özeti `studio_kurulum.py` içindeki `MODEL_SHA256` ile aynı olmalıdır). EXE'ye bu dosya konmaz; kurulum dosyası onu kurulumda indirir. Panel modeli hiç yüklemez; model yalnızca Studio'nun içinde, etkin lisansla açılır.
+Panel `http://127.0.0.1:8850` adresinde açılır. AugeLab Studio kurulu ve lisanslı olmalıdır; panel Studio'yu açmaz, her kamera için `python -m studio run` ile arka planda çalıştırır. Korumalı model paketi `kurulum\community-modeller` klasöründedir; şifreli model dosyası (`yangin-duman-512.onnx.isgm`, 210 MB) GitHub'ın dosya sınırını aştığı için depoda değil, Google Drive'dadır ve yukarıdaki komutla indirilir (SHA-256 özeti `studio_kurulum.py` içindeki `MODEL_SHA256` ile aynı olmalıdır). EXE'ye bu dosya konmaz; kurulum dosyası onu kurulumda indirir. Panel modeli hiç yüklemez; model yalnızca Studio'nun içinde, etkin lisansla açılır.
 
-Çalıştırılan hazır sahne (`kurulum\sahne\yangin-kamera.pmod`) depoda yoktur, çünkü Studio sahne dosyalarını şifreli kaydeder ve kaydetme yalnızca Studio penceresinden yapılır. Bir kez üretilir:
+Çalıştırılan hazır sahne (`kurulum\sahne\durus-kamera.pmod`) depoda yoktur, çünkü Studio sahne dosyalarını şifreli kaydeder ve kaydetme yalnızca Studio penceresinden yapılır. Bir kez üretilir:
 
 1. Studio'yu açın. MCP `127.0.0.1:8765` adresinde açık olmalıdır.
 2. `.venv\Scripts\python kurulum\sablon.py` çalıştırın. Yangın bloklarını Studio'ya kaydeder ve sahneyi yeni bir sekmede kurar: Yangın Video → Yangın Algılama → Yangın Kurallar.
-3. Studio'da açılan sekmeyi **Dosya → Farklı Kaydet** ile `kurulum\sahne\yangin-kamera.pmod` olarak kaydedin.
+3. Studio'da açılan sekmeyi **Dosya → Farklı Kaydet** ile `kurulum\sahne\durus-kamera.pmod` olarak kaydedin.
 
 Sınamalar `egitim` klasöründedir (`requirements-gelistirme.txt` gerekir) ve Studio olmadan çalışır:
 
@@ -113,4 +113,4 @@ Sınamalar `egitim` klasöründedir (`requirements-gelistirme.txt` gerekir) ve S
 
 ## Lisans ve kaynaklar
 
-Yangın Kamera'nın kodu GNU AGPL-3.0 lisanslıdır. AugeLab Studio ayrı lisanslı bir üründür. Alev ve duman modeli: AugeLab Marketplace "Fire & Smoke Detection AI Model" (YOLOv4-CSP). [Uygulama lisansı](LICENSE) · [Atıflar](ATIFLAR.md)
+Duruş Kamera'nın kodu GNU AGPL-3.0 lisanslıdır. AugeLab Studio ayrı lisanslı bir üründür. Alev ve duman modeli: AugeLab Marketplace "Fire & Smoke Detection AI Model" (YOLOv4-CSP). [Uygulama lisansı](LICENSE) · [Atıflar](ATIFLAR.md)

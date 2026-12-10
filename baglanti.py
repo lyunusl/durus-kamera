@@ -67,7 +67,7 @@ def _http(adres: str, govde: dict, basliklar: dict | None = None) -> None:
     if not str(adres).startswith(("http://", "https://")):
         raise ValueError("adres http:// ya da https:// ile başlamalı")
     istek = urllib.request.Request(adres, data=json.dumps(govde, ensure_ascii=False).encode("utf-8"), method="POST",
-                                   headers={"Content-Type": "application/json; charset=utf-8", "User-Agent": "YanginKamera", **(basliklar or {})})
+                                   headers={"Content-Type": "application/json; charset=utf-8", "User-Agent": "DurusKamera", **(basliklar or {})})
     with urllib.request.urlopen(istek, timeout=8) as r:
         r.read()
 
@@ -99,7 +99,7 @@ def _oku(s: socket.socket, n: int) -> bytes:
 
 
 def mqtt_yayimla(sunucu: str, port: int, konu: str, ileti: bytes, qos: int = 0, kalici: bool = False,
-                 kullanici: str | None = None, sifre: str | None = None, istemci: str = "yangin-kamera") -> None:
+                 kullanici: str | None = None, sifre: str | None = None, istemci: str = "durus-kamera") -> None:
     bayrak = 0x02  # temiz oturum
     yuk_ = _mqtt_dizi(istemci.encode())
     if kullanici:
@@ -192,7 +192,7 @@ def eposta_gonder(b: dict, konu: str, govde: str) -> None:
     if not alicilar:
         raise ValueError("alıcı yazılmamış")
     ileti = EmailMessage()
-    ileti["Subject"], ileti["From"], ileti["To"] = konu, b.get("gonderen") or b.get("kullanici") or "yangin-kamera@localhost", ", ".join(alicilar)
+    ileti["Subject"], ileti["From"], ileti["To"] = konu, b.get("gonderen") or b.get("kullanici") or "durus-kamera@localhost", ", ".join(alicilar)
     ileti.set_content(govde)
     with smtplib.SMTP(b["sunucu"], int(b.get("port") or 587), timeout=10) as s:
         if b.get("tls", True):
@@ -248,7 +248,7 @@ def ilet(b: dict, o: dict) -> None:
         opcua_yaz(*arg, deger, b.get("kullanici") or None, _sifre(b))
         _darbe(b, lambda: opcua_yaz(*arg, False if isinstance(deger, bool) or str(deger).lower() in ("true", "false") else 0, b.get("kullanici") or None, _sifre(b)))
     elif tur == "eposta":
-        eposta_gonder(b, f"[Yangın Kamera] {o['kural_ad']} · {o['kamera_ad']}", metin(o))
+        eposta_gonder(b, f"[Duruş Kamera] {o['kural_ad']} · {o['kamera_ad']}", metin(o))
     else:
         raise ValueError(f"bilinmeyen bağlantı türü: {tur}")
 

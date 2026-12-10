@@ -13,8 +13,8 @@ const rehberKamera = () => 'kamera/' + ((S.durum?.kameralar || [])[0]?.kod || 'y
 /* yol: gidilecek ekran (yazılmazsa bulunulan ekran) · hedef: vurgulanacak öğe: seçici ya da öğeyi veren işlev
    (sırayla denenir; hiçbiri yoksa kart ortada durur) */
 const REHBER_ADIMLARI = [
-  { baslik: 'Yangın Kamera\'ya hoş geldiniz',
-    metin: 'Yangın Kamera, kamera görüntüsünde alev ve duman arar ve görünce uyarır. Kamerayla çalışan bir erken uyarı yardımcısıdır; onaylı yangın algılama sisteminin yerini tutmaz. Tur sırasında hiçbir ayar değişmez.' },
+  { baslik: 'Duruş Kamera\'ya hoş geldiniz',
+    metin: 'Duruş Kamera, kamera görüntüsünde alev ve duman arar ve görünce uyarır. Kamerayla çalışan bir erken uyarı yardımcısıdır; onaylı yangın algılama sisteminin yerini tutmaz. Tur sırasında hiçbir ayar değişmez.' },
   { yol: '', hedef: ['#sayfa .kameralar', '#sayfa .bos-durum', '#sayfa .ust'], baslik: 'Kontrol Odası',
     metin: 'Her karo bir kameranın son işaretli karesidir. Alev ya da duman sürerken karo "Alarm" olur.' },
   { hedef: ['#ray a[data-is="ses"]'], baslik: 'Siren',

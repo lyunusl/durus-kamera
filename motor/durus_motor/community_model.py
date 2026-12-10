@@ -1,4 +1,4 @@
-"""Yangın Kamera'nın otomatik Studio lisansı ile açılan yerel model paketi."""
+"""Duruş Kamera'nın otomatik Studio lisansı ile açılan yerel model paketi."""
 from __future__ import annotations
 
 import ctypes
@@ -17,8 +17,8 @@ BASLIK, ETIKET = 52, 16
 SINIR = 512 * 1024 * 1024 + BASLIK + ETIKET
 
 _MESAJ = {
-    1: "Model dosyasının biçimi geçersiz. Yangın Kamera kurulumunu yeniden indirin.",
-    2: "Model dosyası doğrulanamadı. Yangın Kamera kurulumunu yeniden indirin.",
+    1: "Model dosyasının biçimi geçersiz. Duruş Kamera kurulumunu yeniden indirin.",
+    2: "Model dosyası doğrulanamadı. Duruş Kamera kurulumunu yeniden indirin.",
     3: "AugeLab Studio lisans durumu doğrulanamadı. Analizi Studio üzerinden yeniden başlatın.",
     4: "AugeLab Studio'da arayüzsüz analize izin veren etkin bir lisans bulunamadı.",
 }
@@ -60,7 +60,7 @@ def _kutuphane(yol: Path):
         dll.frame_color.argtypes = (ctypes.c_void_p, ctypes.c_size_t, ctypes.c_char_p, ctypes.c_size_t)
         dll.frame_color.restype = ctypes.c_int
     except (OSError, AttributeError) as e:
-        raise LisansHatasi("Model bileşeni açılamadı. Yangın Kamera kurulumunu yeniden indirin.") from e
+        raise LisansHatasi("Model bileşeni açılamadı. Duruş Kamera kurulumunu yeniden indirin.") from e
     return dll
 
 
