@@ -73,7 +73,9 @@ a = Analysis(
 # Kaynak ağacındaki derleme önbelleği (__pycache__) pakete girmez: içinde derleyen bilgisayarın dosya yolları kalır.
 a.datas = [(ad, yol, tur) for ad, yol, tur in a.datas if "__pycache__" not in ad.replace("\\", "/").split("/")]
 # pip --target'ın yazdığı başlatıcılar (motor/deps/bin) gerekmez ve içlerinde derleyen bilgisayarın Python yolu vardır.
+# PyInstaller .exe başlatıcıları PE dosyası olduğu için "binaries" listesine alır: ikisinden de çıkarılır.
 a.datas = [(ad, yol, tur) for ad, yol, tur in a.datas if not ad.replace("\\", "/").startswith("motor/deps/bin/")]
+a.binaries = [(ad, yol, tur) for ad, yol, tur in a.binaries if not ad.replace("\\", "/").startswith("motor/deps/bin/")]
 if kip in ("community", "onizleme"):
     # ONNX Runtime'ın örnek grafikleri kurulan programda kullanılmaz.
     a.datas = [(ad, yol, tur) for ad, yol, tur in a.datas if not ad.lower().endswith(".onnx")]
