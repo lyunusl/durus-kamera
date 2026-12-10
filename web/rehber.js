@@ -3,36 +3,28 @@
    Her adım bir ekrana gider, ilgili öğeyi vurgular ve ne işe yaradığını anlatır. Tur açıkken sayfaya tıklanamaz:
    hiçbir ayar değişmez, hiçbir analiz başlamaz. uyg.js'teki S, IS, konum, git ve h kullanılır. */
 
-const REHBER_ANAHTARI = 'yangin-rehber-goruldu';
+const REHBER_ANAHTARI = 'durus-rehber-goruldu';
 const R = { acik: false, i: 0, hedef: null, kaydirildi: false, zamanlayici: null, oncekiOdak: null };
 const REHBER_ARKA = ['#ray', '#sayfa', '#katman'];  // tur açıkken etkisiz kılınan bölümler (tıklama ve odak almaz)
 
-/* Tur, varsa ilk kameranın ayar sayfasını gösterir (bölgeler ve kurallar dolu görünsün); kamera yoksa boş "Kamera ekle" formunu. */
+/* Tur, varsa ilk kameranın ayar sayfasını gösterir (bölgeler dolu görünsün); kamera yoksa boş "Kamera ekle" formunu. */
 const rehberKamera = () => 'kamera/' + ((S.durum?.kameralar || [])[0]?.kod || 'yeni');
 
 /* yol: gidilecek ekran (yazılmazsa bulunulan ekran) · hedef: vurgulanacak öğe: seçici ya da öğeyi veren işlev
    (sırayla denenir; hiçbiri yoksa kart ortada durur) */
 const REHBER_ADIMLARI = [
-  { baslik: 'Duruş Kamera\'ya hoş geldiniz',
-    metin: 'Duruş Kamera, kamera görüntüsünde alev ve duman arar ve görünce uyarır. Kamerayla çalışan bir erken uyarı yardımcısıdır; onaylı yangın algılama sisteminin yerini tutmaz. Tur sırasında hiçbir ayar değişmez.' },
-  { yol: '', hedef: ['#sayfa .kameralar', '#sayfa .bos-durum', '#sayfa .ust'], baslik: 'Kontrol Odası',
-    metin: 'Her karo bir kameranın son işaretli karesidir. Alev ya da duman sürerken karo "Alarm" olur.' },
-  { hedef: ['#ray a[data-is="ses"]'], baslik: 'Siren',
-    metin: 'Panel açıkken yeni bir kritik uyarı gelirse siren çalar. Bu düğme sireni kapatır ve açar.' },
-  { yol: 'uyarilar', hedef: ['#sayfa .uyari', '#sayfa .liste', '#sayfa .ust'], baslik: 'Uyarılar',
-    metin: 'Her uyarı klibi, karesi ve risk puanıyla gelir. Üstlenebilir, çözüldü ya da yanlış alarm diye işaretleyebilirsiniz.' },
-  { yol: 'analitik', hedef: ['#sayfa .sahne', '#sayfa .ust'], baslik: 'Görsel Analitik',
-    metin: 'Isı haritası, alevin ve dumanın görüntüde en çok nerede görüldüğünü gösterir.' },
-  { yol: 'ayarlar', hedef: ['button[data-is="ornek"]', 'a[href="#/kamera/yeni"]', '#a-kameralar'], baslik: 'Başlamak',
-    metin: 'Örnek analiz, programla gelen kısa klipleri işler. Kendi kameranız için "Kamera ekle"ye basın: IP kamera, kayıt cihazı (ONVIF ya da RTSP) ya da video dosyası.' },
-  { yol: rehberKamera, hedef: ['#cizim-alani', '#k-bolgeler'], baslik: 'Bölgeler',
-    metin: 'İki tür bölge çizilir. Kritik bölgede (elektrik odası, kimyasal deposu) uyarı daha çabuk çıkar. İzinli ateş bölgesindeki (kaynak tezgâhı, fırın, ocak) alev ve duman sayılmaz.' },
-  { yol: rehberKamera, hedef: ['#k-kurallar'], baslik: 'Kurallar ve hassasiyet',
-    metin: 'Kurallar her kamera için ayrı seçilir. "süre", alevin ya da dumanın kaç saniye görülünce uyarı vereceğidir. Hassasiyet yükseldikçe uyarı erken gelir, yanlış alarm artar.' },
-  { yol: 'ayarlar', hedef: ['#a-kameralar tr', '#a-kameralar'], baslik: 'Analizi başlatma',
-    metin: '"Bağlantıyı dene" kameradan bir kare alır. "İzlemeyi başlat" canlı kamerayı durdurulana kadar izler; birden çok kamera birlikte izlenir ve izlenen kameralar program açılınca kendiliğinden yeniden başlar. Video dosyasında "Videoyu analiz et" kullanılır. Görüntü AugeLab Studio\'da, arka planda işlenir.' },
-  { yol: '', baslik: 'Hazırsınız',
-    metin: 'Bu turu sol alttaki "Tur" düğmesiyle yeniden açabilirsiniz.' },
+  { baslik: 'Duruş Kamera',
+    metin: 'Kamera, PLC’si olmayan makinenin çalışıp çalışmadığını ışık kulesinden ve hareketten okur. Tur sırasında hiçbir ayar değişmez.' },
+  { yol: '', hedef: ['#sayfa .karolar', '#sayfa .bos-durum', '#sayfa .ust'], baslik: 'Kontrol Odası',
+    metin: 'Her karo bir makine: durumun rengi, ne zamandır sürdüğü, bugünkü kullanılabilirlik.' },
+  { yol: 'duruslar', hedef: ['#sayfa .kart', '#sayfa .ust'], baslik: 'Duruşlar',
+    metin: 'Uzun duruşlara tek tıkla neden verin. Liste Ayarlar’da değişir.' },
+  { yol: 'raporlar', hedef: ['#sayfa .kart', '#sayfa .ust'], baslik: 'Raporlar',
+    metin: 'Kullanılabilirlik kameradan ölçülür. Performans ve kalite girdiğiniz değerlere dayanır; OEE ancak üçü varsa çıkar.' },
+  { yol: rehberKamera, hedef: ['#k-bolgeler'], baslik: 'Bölgeler',
+    metin: 'Her lambanın üstüne Lamba, hareketli parçaya Hareket, operatörün yerine Operatör çizin; sonra kalibre edin.' },
+  { yol: 'ayarlar', hedef: ['#a-kameralar'], baslik: 'Başlatma',
+    metin: 'Dene bir kare alır, İzle canlı izlemeyi başlatır. Görüntü AugeLab Studio’da arka planda işlenir.' },
 ];
 
 function rehberGoruldu() { try { return localStorage.getItem(REHBER_ANAHTARI) === '1'; } catch (x) { return true; } }
