@@ -26,9 +26,13 @@ motor/modeller/
 *.p12
 *.lic
 *.pmod
+*.augerun
+*.dpapi
 
-# Korumalı model paketinin şifreli model dosyası (210 MB; sürüm dosyası olarak yayımlanır)
+# Korumalı model paketi (ayrı hazırlanır; sürüm dosyası olarak yayımlanır)
 *.isgm
+kurulum/community-modeller/*
+!kurulum/community-modeller/README.md
 
 # Veritabanları ve arşivler
 *.db
@@ -52,6 +56,12 @@ motor/modeller/
 *.img
 *.ok
 *.sh
+
+# Videolar (örnek video egitim/sentetik_video.py ile üretilir)
+*.mp4
+*.avi
+*.mkv
+*.mov
 
 # Sınama çıktıları
 egitim/cikti/

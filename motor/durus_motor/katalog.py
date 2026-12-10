@@ -1,18 +1,21 @@
-"""Kural kataloğu: alev ve duman tespitlerinden hangi uyarı nasıl çıkar.
+"""Duruş Kamera kataloğu: makine durumları, lamba rolleri, duruş nedenleri ve varsayılan ayarlar.
 
-Kurallar saniyede yaklaşık iki kez gelen tespitlerle, kayan bir zaman penceresinde değerlendirilir (kural.py); tek bir
-gürültülü kare uyarı başlatmaz. Her kuralın bir "mekanizma"sı vardır:
+Panel ve AugeLab Studio'daki motor aynı kataloğu kullanır (panel tarafında kurallar.py bu modülü yükler).
 
-  oran       son `sure_sn` saniyede analiz edilen karelerin en az `oran` kadarında tespit var     (sinif: alev | duman)
-  birlikte   aynı pencerede hem alev hem duman için oran koşulu sağlanıyor
-  buyume     tespitlerin toplam alanı son `sure_sn` saniye içinde en az `kat` katına çıktı        (sinif)
-  bolge      merkezi "kritik bölge" içinde olan alev ya da duman için oran koşulu (bölge başına)
+Durumlar (öncelik sırası durum.ham_durum'dadır):
+  CALISIYOR   yeşil lamba yanıyor ya da hareket bölgesinde hareket var
+  BEKLIYOR    sarı lamba yanıyor ya da hareket yokken operatör yerinde
+  ARIZA       kırmızı lamba yanıyor
+  DURUYOR     hareket yok, lamba yok, operatör yok ya da bilinmiyor
+  KAPALI      lambalar uzun süre sönük ve hareket yok, ya da vardiya dışı
+  BILINMIYOR  kamera görüntüsü yok
 
-Alanlar:
-  duzey  "kritik" | "yuksek": uyarının düzeyi (panelde rozet; kritik uyarı siren çalar)
-  onem   1-5: risk puanının çarpanı · taban: olay başlarken olasılık (1-5); olay sürdükçe artar
-  durum  "hazir": kural mantığı yapay tespit dizileriyle sınandı · "deneysel": mantık sınandı, modelin kutu alanı
-         gerçek görüntüde ölçülmedi · "yok": kapalı. Sınama: egitim/dene_kurallar.py (sonuç sayıları: sinama.py)
+Kamera ayarı (veri/ayar/<kod>.json) içinde, koordinatlar karenin eni ve boyuna göre 0-1:
+  "lambalar":  [{"id", "ad", "rol": yesil|sari|kirmizi|mavi|beyaz, "durum": (mavi/beyaz için eşlenen durum),
+                 "poly": [[x, y], ...], "kal": {"kapali": {"v", "s"}, "acik": {"v", "s"}}}]
+  "hareket":   [{"id", "ad", "poly", "esik": elle verilen eşik ya da null, "kal": {"ort", "std", "esik"}}]
+  "operator":  {"poly": [...]} ya da null
+  "durus":     {"debounce_sn", "kapali_sn", "cevrim": bool, "cevrim_en_az_sn", "kisi_gizle": bool}
 """
 from __future__ import annotations
 
@@ -21,66 +24,72 @@ import time
 
 from . import community_model
 
-KATEGORILER = {
-    "alev": "Alev",
-    "duman": "Duman",
-    "bolge": "Bölge",
+DURUMLAR = {
+    "CALISIYOR": {"ad": "Çalışıyor", "renk": "#2fbf71"},
+    "BEKLIYOR": {"ad": "Bekliyor", "renk": "#f5b301"},
+    "ARIZA": {"ad": "Arıza", "renk": "#e5484d"},
+    "DURUYOR": {"ad": "Duruyor", "renk": "#ff7a1a"},
+    "KAPALI": {"ad": "Kapalı", "renk": "#5b6270"},
+    "BILINMIYOR": {"ad": "Bilinmiyor", "renk": "#8a7fd1"},
+}
+# Kullanılabilirliğe "çalışma" sayılan durum; geri kalan planlı süre duruştur (KAPALI ve BILINMIYOR dahil, ayrı gösterilir).
+CALISMA = "CALISIYOR"
+DURUS_DURUMLARI = ("BEKLIYOR", "ARIZA", "DURUYOR")
+
+# Lamba rolleri: renk ve hangi durumu gösterdiği. Mavi ve beyaz lambanın durumu kamera ayarında seçilir.
+LAMBA_ROLLERI = {
+    "yesil": {"ad": "Yeşil", "durum": "CALISIYOR", "renkli": True},
+    "sari": {"ad": "Sarı", "durum": "BEKLIYOR", "renkli": True},
+    "kirmizi": {"ad": "Kırmızı", "durum": "ARIZA", "renkli": True},
+    "mavi": {"ad": "Mavi", "durum": None, "renkli": True},
+    "beyaz": {"ad": "Beyaz", "durum": None, "renkli": False},  # beyaz ışıkta doygunluk artmaz: yalnızca parlaklık
 }
 
-# bölge türleri (kamera ayarında çizilir)
-BOLGE_TURLERI = {
-    "kritik": "Kritik bölge",
-    "izinli": "İzinli ateş bölgesi",
+# Duruş nedenleri (panelde düzenlenebilir; ilk açılışta bu liste yazılır). Motorun ipucu nedenleri ayrıdır.
+NEDENLER = ["Malzeme bekleme", "Ayar/setup", "Arıza", "Mola", "Operatör yok", "Planlı bakım", "Diğer"]
+
+# Motorun kayıt ipucu (durum.ham_durum verir)
+IPUCLARI = {
+    "kirmizi_isik": "arıza ışığı",
+    "yesil_isik": "çalışıyor ışığı",
+    "sari_isik": "bekliyor ışığı",
+    "ozel_isik": "özel ışık",
+    "hareket": "hareket var",
+    "operator_var": "operatör var, hareket yok",
+    "operator_yok": "operatör yok",
+    "hareket_yok": "hareket yok",
+    "isiklar_sonuk": "ışıklar uzun süredir sönük",
+    "vardiya_disi": "vardiya dışı",
+    "kamera_yok": "kamera görüntüsü yok",
 }
 
-SINIF_ADLARI = {"alev": "Alev", "duman": "Duman"}
-
-# kameranın "hassasiyet" ayarı → sınıf başına güven eşiği (model belirgin bir duman sütununa da 0,20-0,38 güven veriyor;
-# bu yüzden dumanın eşiği alevinkinden düşüktür)
-HASSASIYET = {
-    "dusuk": {"alev": 0.45, "duman": 0.30},
-    "orta": {"alev": 0.30, "duman": 0.20},
-    "yuksek": {"alev": 0.20, "duman": 0.15},
+VARSAYILAN = {
+    "debounce_sn": 5.0,          # yeni durum en az bu kadar sürmeden geçilmez
+    "kapali_sn": 600.0,          # lambalar sönük ve hareket yokken bu süreden sonra KAPALI
+    "durus_en_az_sn": 120.0,     # panelde "duruş" sayılan en kısa süre (Duruşlar listesi)
+    "cevrim": False,             # çevrim sayacı (deneysel)
+    "cevrim_en_az_sn": 2.0,      # çevrim sayılan en kısa hareket atımı
+    "kisi_gizle": True,          # kaydedilen karelerde kişiler bulanıklaştırılır
+    "lamba_tutma_sn": 1.5,       # yanıp sönen lamba bu süre içinde yandıysa yanık sayılır
+    "hareket_pencere_sn": 2.0,   # hareket puanının ortancası bu pencerede alınır
 }
-HASSASIYET_ADLARI = {"dusuk": "Düşük (az yanlış alarm)", "orta": "Orta", "yuksek": "Yüksek (erken uyarı)"}
-VARSAYILAN_HASSASIYET = "orta"
+DENEYSEL = {"cevrim": "Çevrim sayacı hareket atımlarını sayar; gerçek makinede doğrulanmadı."}
 
-KURALLAR: list[dict] = [
-    {"kod": "alev", "ad": "Alev algılandı", "kategori": "alev", "mekanizma": "oran", "sinif": "alev", "duzey": "kritik",
-     "onem": 5, "taban": 3, "sure_sn": 2.0, "oran": 0.6, "durum": "hazir",
-     "aciklama": "Son saniyelerde analiz edilen karelerin çoğunda alev görüldü."},
-    {"kod": "alev_duman", "ad": "Alev ve duman birlikte", "kategori": "alev", "mekanizma": "birlikte", "duzey": "kritik",
-     "onem": 5, "taban": 5, "sure_sn": 4.0, "oran": 0.6, "durum": "hazir",
-     "aciklama": "Aynı sürede hem alev hem duman görüldü; risk puanı en yüksek uyarıdır."},
-    {"kod": "alev_buyuyor", "ad": "Alev büyüyor", "kategori": "alev", "mekanizma": "buyume", "sinif": "alev", "duzey": "kritik",
-     "onem": 5, "taban": 4, "sure_sn": 10.0, "kat": 2.0, "durum": "deneysel",
-     "aciklama": "Alev kutularının toplam alanı bu süre içinde en az iki katına çıktı."},
-    {"kod": "duman", "ad": "Duman algılandı", "kategori": "duman", "mekanizma": "oran", "sinif": "duman", "duzey": "yuksek",
-     "onem": 4, "taban": 3, "sure_sn": 4.0, "oran": 0.6, "durum": "hazir",
-     "aciklama": "Son saniyelerde analiz edilen karelerin çoğunda duman görüldü."},
-    {"kod": "duman_yayiliyor", "ad": "Duman yayılıyor", "kategori": "duman", "mekanizma": "buyume", "sinif": "duman", "duzey": "yuksek",
-     "onem": 4, "taban": 4, "sure_sn": 15.0, "kat": 2.0, "durum": "deneysel",
-     "aciklama": "Duman kutularının toplam alanı bu süre içinde en az iki katına çıktı."},
-    {"kod": "kritik_bolge", "ad": "Kritik bölgede alev ya da duman", "kategori": "bolge", "mekanizma": "bolge", "bolge_turu": "kritik",
-     "duzey": "kritik", "onem": 5, "taban": 4, "sure_sn": 1.0, "oran": 0.6, "durum": "hazir",
-     "aciklama": "Kritik bölge olarak çizilen alanda (ör. elektrik odası, kimyasal deposu) alev ya da duman görüldü; daha çabuk uyarır."},
-]
-for _k in KURALLAR:
-    _k["ciddi"] = _k["duzey"] == "kritik"
-
-KURAL = {k["kod"]: k for k in KURALLAR}
-
-try:  # sınama sonuçları (egitim/dene_kurallar.py yazar): panelde kuralın yanında gösterilir
-    from .sinama import SINAMA
-except ImportError:
-    SINAMA = {}
-for _k in KURALLAR:
-    if _k["kod"] in SINAMA:
-        _k["sinama"] = SINAMA[_k["kod"]]
-
-MODEL_DOSYASI = "yangin-duman-512.onnx"
+MODEL_DOSYASI = "durus-kisi.onnx"   # COCO YOLO11, yalnızca kişi sınıfı kullanılır
 MODEL_DOSYALARI = [MODEL_DOSYASI]
 MODEL_KLASORU = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "modeller")
+KISI_ESIK = 0.35
+ORTAM_SURUM = "DURUS_SURUM_KIPI"     # "1": yayım kipi (aşağıya bakın)
+
+
+def surum_kipi(klasor: str | None = None) -> bool:
+    """Yayım kipi: analiz yalnızca korumalı model paketi (community) AugeLab Studio lisansıyla açılırsa çalışır.
+
+    Model klasöründe paket işareti varsa (kurulan program) ya da DURUS_SURUM_KIPI=1 verilmişse açıktır. Kaynak koddan
+    geliştirirken (düz .onnx, işaret yok) kapalıdır: düz model açılır."""
+    if os.environ.get(ORTAM_SURUM, "").strip() == "1":
+        return True
+    return community_model.isaretli(klasor or MODEL_KLASORU)
 
 
 def model_var(yol: str) -> bool:
@@ -103,54 +112,29 @@ _EKSIK = {"t": 0.0, "klasor": None, "v": {}}
 
 
 def eksik_modeller(klasor: str | None = None) -> dict[str, str]:
-    """Model dosyası yerinde değilse çalışamayacak kurallar: {kural kodu: eksik dosyanın adı} (hepsi tek modele bağlıdır).
-    Sonuç beş saniye saklanır (her karede diske bakılmasın)."""
+    """Model dosyası yerinde değilse {"kisi": dosya adı}. Sonuç beş saniye saklanır."""
     klasor = klasor or MODEL_KLASORU
     simdi = time.monotonic()
     if _EKSIK["klasor"] == klasor and simdi - _EKSIK["t"] < 5.0:
         return _EKSIK["v"]
-    out = {} if model_var(os.path.join(klasor, MODEL_DOSYASI)) else {k["kod"]: MODEL_DOSYASI for k in KURALLAR}
+    out = {} if model_var(os.path.join(klasor, MODEL_DOSYASI)) else {"kisi": MODEL_DOSYASI}
     _EKSIK.update(t=simdi, klasor=klasor, v=out)
     return out
 
 
-def esikler(ayar: dict) -> dict[str, float]:
-    """Kameranın hassasiyet ayarına göre sınıf başına güven eşiği."""
-    return dict(HASSASIYET.get(ayar.get("hassasiyet"), HASSASIYET[VARSAYILAN_HASSASIYET]))
-
-
-def coz(ayar: dict) -> list[dict]:
-    """Kamera ayarındaki "kurallar" listesini katalogla birleştirir.
-
-    Ayarda: "kurallar": [{"kod": "alev"}, {"kod": "duman", "sure_sn": 6}, ...]
-    Liste yoksa: çizilmiş bölge türlerine uyan bütün kurallar.
-    Model dosyası yerinde değilse (eksik_modeller) hiçbir kural listeye girmez; panel bunu "model dosyası yok" diye gösterir.
-    """
-    turler = {b.get("tur") for b in ayar.get("bolgeler") or []}
-    istenen = ayar.get("kurallar")
-    eksik = eksik_modeller()
-    out = []
-    if istenen is None:
-        for k in KURALLAR:
-            if k["durum"] == "yok" or k["kod"] in eksik:
-                continue
-            if k.get("bolge_turu") and k["bolge_turu"] not in turler:
-                continue
-            out.append(dict(k))
-        return out
-    for i in istenen:
-        taban = KURAL.get(i.get("kod", ""))
-        if taban is None or taban["durum"] == "yok" or i.get("kapali") or taban["kod"] in eksik:
-            continue
-        out.append({**taban, **{a: v for a, v in i.items() if a != "kapali"}})
+def ayarlar(ayar: dict) -> dict:
+    """Kameranın "durus" ayarını varsayılanlarla birleştirir."""
+    out = dict(VARSAYILAN)
+    for k, v in (ayar.get("durus") or {}).items():
+        if k in VARSAYILAN and v is not None:
+            out[k] = type(VARSAYILAN[k])(v)
     return out
 
 
-def olasilik(sure_sn: float, taban: int = 3) -> int:
-    """1-5: kuralın taban olasılığı; olay sürdükçe artar (10 sn ve 30 sn'de birer basamak)."""
-    return int(min(5, max(1, int(taban) + (sure_sn >= 10) + (sure_sn >= 30))))
-
-
-def risk(onem: int, olas: int) -> int:
-    """Risk puanı = önem × olasılık (1-25)."""
-    return int(onem) * int(olas)
+def lamba_durumu(lamba: dict) -> str | None:
+    """Lambanın gösterdiği durum (mavi/beyaz lambada ayardan)."""
+    rol = LAMBA_ROLLERI.get(lamba.get("rol") or "")
+    if rol is None:
+        return None
+    d = rol["durum"] or lamba.get("durum")
+    return d if d in ("CALISIYOR", "BEKLIYOR", "ARIZA", "KAPALI") else None

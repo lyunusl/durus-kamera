@@ -17,7 +17,13 @@ COMMUNITY_OKUMA_TOLERANSI = 15.0
 
 
 def oturum_ac(yol, veri, secenek, saglayicilar, *, cpu_yedek=False):
-    """`veri`: panelin veri klasörü (bu sürümde kullanılmaz; blokların çağrı biçimi değişmesin diye durur)."""
+    """`veri`: panelin veri klasörü (bu sürümde kullanılmaz; blokların çağrı biçimi değişmesin diye durur).
+
+    Yayım kipinde (katalog.surum_kipi) yalnızca korumalı paket açılır: düz .onnx açılmaz, LisansHatasi verilir."""
+    from . import katalog
+
+    if katalog.surum_kipi() and not community_model.model_mi(yol):
+        raise model_lisans.LisansHatasi("Yayım kipinde yalnızca korumalı model paketi açılır; paket bulunamadı.")
     if community_model.model_mi(yol):
         kaynak, bilesen = community_model.ac(yol)
         oturum = _onnx(kaynak, secenek, saglayicilar, cpu_yedek)
