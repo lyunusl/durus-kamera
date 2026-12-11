@@ -23,7 +23,7 @@ if /i "%KIP%"=="community" if not exist kurulum\community-modeller\community-pak
   goto :hata
 )
 
-rem Gelistirme sinamalari yalnizca egitim\ klasoru olan kopyada calisir (GitHub'daki kopyada yoktur).
+rem Gelistirme sinamalari (egitim klasoru) derlemeden once calisir; biri basarisizsa derleme durur.
 for %%S in (dene_birim dene_kurulum dene_motor_yerlesimi dene_arayuzsuz dene_model_lisansi dene_cikis dene_telegram dene_is_akisi) do (
   if exist egitim\%%S.py (
     .venv\Scripts\python egitim\%%S.py >nul 2>&1 || (echo %%S basarisiz & goto :hata)

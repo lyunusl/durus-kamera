@@ -183,7 +183,7 @@ function shCiz() {
       ${k.asama === 'hata' && k.hata ? `<p class="hata">${h(k.hata)}</p>` : ''}`;
     eylem = `<button class="dug ana" data-is="studio-kurulum" data-tur="kur"${d.is?.durum === 'calisiyor' ? ' disabled' : ''}>${k.asama === 'hata' ? 'Tekrar dene' : 'İndir ve kur'} →</button>`;
   } else if (adim === 1) {
-    govde = '<h2>AugeLab hesabı</h2><p>AugeLab Studio kuruldu. Studio’yu etkinleştiren lisans kodu AugeLab hesabınızda görünür; ücretsiz Community planı yeterli.</p>';
+    govde = '<h2>AugeLab hesabı</h2><p>AugeLab Studio kuruldu. Duruş Kamera için arayüzsüz kullanıma izin veren etkin bir AugeLab Studio lisansı gerekir; lisans kodu AugeLab hesabınızda görünür.</p>';
     eylem = '<button class="dug ana" id="sh-hesap-tamam" type="button">Hesabım hazır →</button>';
   } else if (adim === 2) {
     const deniyor = shDeniyor(d);

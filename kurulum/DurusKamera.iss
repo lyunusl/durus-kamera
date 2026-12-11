@@ -29,19 +29,17 @@
 #endif
 ; studio_kurulum.py ile aynı olmalı
 #define StudioUrl "https://studio-desktop-application.s3.eu-central-1.amazonaws.com/AugeLab%20Ai%20Studio.exe"
-#define StudioSha256 "f48d77d485987ed2fa94c56f2d027ee4d4e3dd1e776a742b034ddd20aa859b48"
+#define StudioSha256 "1b0d460e797956985a4d30098204b88d35b6d3a65c8cf560302eed735b3f0ce3"
 #define VcUrl "https://aka.ms/vs/17/release/vc_redist.x64.exe"
 #define HesapUrl "https://account.augelab.com/"
 #define StudioExe "augelab-studio-desktop.exe"
 #define StudioExeOld "AugeLab AI Studio.exe"
 #define StudioExeBrowser "AugeLab AI Studio (Browser).exe"
 ; Algılama modeli: studio_kurulum.py (MODEL_*) ile aynı olmalı. Drive kimliği tek yerde: ModelDriveKimligi.
-; TODO: model paketi Drive'a yüklenince boyut, SHA-256 ve kimlik yazılacak (studio_kurulum.py ile aynı). Yer tutucu
-; varken model sayfası indirmeyi atlar ve paketin henüz yayımlanmadığını söyler.
 #define ModelAdi "durus-kisi.onnx.isgm"
-#define ModelBoyut "0"
-#define ModelSha256 "TODO"
-#define ModelDriveKimligi "TODO"
+#define ModelBoyut "37870238"
+#define ModelSha256 "5ec3cf7be7a2ad81cdda8cf0eaca2a75293d2ad947eb9cc65e51baceed43b3fe"
+#define ModelDriveKimligi "1kAKj0CC6NOa-3EwN11MQhaime3vicF0L"
 #define ModelUrl "https://drive.usercontent.google.com/download?id=" + ModelDriveKimligi + "&export=download&confirm=t"
 #if Kip == "community"
   #define ModelGerekli "True"
@@ -398,7 +396,7 @@ begin
   HesapSayfa := CreateOutputMsgPage(StudioSayfa.ID, 'AugeLab hesabı',
     'Studio''yu etkinleştiren lisans kodu AugeLab hesabınızda görünür.',
     'AugeLab hesabınız yoksa aşağıdaki düğmeyle tarayıcıda oluşturun ve e-postanıza gelen bağlantıyla onaylayın. ' +
-    'Ücretsiz Community planı yeterlidir.'#13#10#13#10'Hesabınız varsa Sonraki''ye basın.');
+    'Duruş Kamera için arayüzsüz kullanıma izin veren etkin bir AugeLab Studio lisansı gerekir.'#13#10#13#10'Hesabınız varsa Sonraki''ye basın.');
   Dugme(HesapSayfa, 'AugeLab hesabı oluştur ↗', ScaleY(110), @HesapAc);
   LisansSayfa := CreateInputQueryPage(HesapSayfa.ID, 'Lisans kodu',
     'AugeLab Studio arayüz açılmadan etkinleştirilir.',

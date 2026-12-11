@@ -26,13 +26,23 @@ Durumun öncelik kuralları tek bir yerde, `motor/durus_motor/durum.py` içindek
 
 Görüntüyü bilgisayardaki **AugeLab Studio** arka planda işler; Studio penceresi açılmaz. Panel `http://127.0.0.1:8850` adresinde açılır. Analiz için arayüzsüz kullanıma izin veren etkin bir AugeLab Studio lisansı gerekir.
 
+## Kurulum
+
+[Sürümler](https://github.com/lyunusl/durus-kamera/releases) sayfasındaki `DurusKamera-Kurulum-0.1.0.exe` dosyasını indirip çalıştırın. Sihirbaz adım adım:
+
+1. Eksikse Microsoft Visual C++ çalışma kitaplığını ve AugeLab Studio'yu indirip kurar.
+2. AugeLab hesabınızdaki lisans kodunu ister.
+3. Kişi modelini (korumalı paket, yaklaşık 38 MB) indirir ve özetini doğrular.
+4. Duruş Kamera'yı açar.
+
+Windows 10/11 x64 gerekir.
+
 ## Durum
 
-Bu sürüm geliştirme aşamasındadır; yayımlanmış bir kurulum dosyası yoktur. Ne sınandığı, ne sınanmadığı ve kalan adımlar [docs/durum.md](docs/durum.md) dosyasındadır. Kısaca:
+Bu ilk sürümdür (0.1.0). Ne sınandığı, ne sınanmadığı [docs/durum.md](docs/durum.md) dosyasındadır. Kısaca:
 
 - Motor sentetik bir videoyla ve birim sınamalarıyla sınandı. Gerçek bir makinede, gerçek bir ışık kulesinde denenmedi.
 - Çevrim sayacı deneyseldir.
-- Kurulan programın kişi modeli korumalı bir paketle gelecek; paket henüz üretilmedi.
 
 ## Kaynak koddan geliştirme
 

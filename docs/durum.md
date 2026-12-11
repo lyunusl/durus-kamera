@@ -2,21 +2,6 @@
 
 Bu dosya neyin yapıldığını, neyin sınandığını, neyin sınanmadığını ve kalan adımları yazar. Tarih: 11 Aralık 2026.
 
-## Commitler
-
-| Commit | Konu |
-|---|---|
-| 4906bca | Yangın Kamera tabanı alındı |
-| 4bf8528 | Adlar Duruş Kamera'ya çevrildi, Sürü Kamera iyileştirmeleri alındı |
-| e789c48 | Duruş motoru: lamba, hareket, operatör ve durum makinesi |
-| 467857f | Panel: durum parçaları, duruşlar, raporlar, OEE ve çıkışlar |
-| 2df37d6 | Arayüz: Kontrol Odası, duruşlar, raporlar ve vardiya planı |
-| 8b3eae4 | Studio blokları: Duruş Video, Duruş Algılama, Duruş Durum |
-| 3f7bebd | Kurulum: yeni AppId, sayfa sırası, önizleme derlemesi ve simge |
-| 03308f7 | Belgeler ve kalan adlar: README, ATIFLAR, açıklamalar |
-| 3bc0aeb | Telefona duruş uyarısı: Telegram çıkışı |
-| ab19945 | Durum belgesi ve derleme düzeltmesi |
-
 ## Sınamalar
 
 `.venv\Scripts\python egitim\<ad>.py` ile, 11 Aralık 2026'da bu bilgisayarda çalıştırıldı. Hepsi 0 çıkış koduyla bitti.
@@ -26,7 +11,7 @@ Bu dosya neyin yapıldığını, neyin sınandığını, neyin sınanmadığın�
 | dene_birim | 76/76 | durum makinesi, lamba (yanıp sönme), hareket kalibrasyonu, çevrim sayacı, vardiya, kullanılabilirlik, OEE, etiketleme API'si, Excel |
 | dene_durum | geçti | sentetik video, gerçek değerle karşılaştırma: kayıtlı parçalarda %97,83 uyum (1125/1150 adım), sınırlar ≤ 1 sn, çevrim 5/5 |
 | dene_ornek | 13/13 | örnek videonun kişi modeliyle analizi; zaman çizelgesi gerçek değere %89,1 uyar (en az %85 istenir) |
-| dene_kurulum | 33 geçti, 1 atlandı | kurulum yardımcıları ve .iss; atlanan: yerel model paketi yok (kurulum/community-modeller) |
+| dene_kurulum | 33/33 | kurulum yardımcıları ve .iss (yerel model paketiyle) |
 | dene_motor_yerlesimi | 26/26 | motorun Studio'nun marketplace klasörüne yerleşmesi |
 | dene_arayuzsuz | 47/47 | Studio'yu arayüzsüz çalıştıran katman (sahte Studio ile) |
 | dene_model_lisansi | 3/3 | yayım kipinde düz modelin reddedilmesi |
@@ -41,20 +26,16 @@ Bu dosya neyin yapıldığını, neyin sınandığını, neyin sınanmadığın�
 
 - Durum motoru (lamba + hareket, modelsiz), sentetik video: 3450 kare 15,8 sn, **218 kare/sn**.
 - Kişi modeli dahil (YOLO11s, ONNX Runtime CPU, Python içinde): 3450 kare 52,5 sn, **66 kare/sn**.
-- AugeLab Studio içinde arayüzsüz hız **ölçülmedi** (aşağıya bakın).
+- AugeLab Studio 4.0.0 içinde arayüzsüz, aynı 115 sn'lik örnek video: geliştirme kopyasında (düz model) 42 sn; derlenen programda (korumalı model, lisans denetimi dahil) 60 sn. İkisi de aynı 9 parçayı yazdı; Studio penceresi açılmadı.
 
 ## Derleme
 
-`kurulum\derle.cmd onizleme` (PyInstaller 6.19.0, Inno Setup 6), 11 Aralık 2026. Betik önce geliştirme sınamalarını çalıştırır; hepsi geçti.
+`kurulum\derle.cmd community` (PyInstaller 6.19.0, Inno Setup 6), 11 Aralık 2026. Betik önce geliştirme sınamalarını çalıştırır; hepsi geçti.
 
-| Dosya | Boyut (bayt) | SHA-256 |
-|---|---|---|
-| `dist\onizleme\DurusKamera.exe` | 157 282 466 | b463c512cd3e5f5254faf760eb4729a25d32213aaf3ccaa94803b6a374e41c80 |
-| `dist\kurulum\DurusKamera-Kurulum-0.1.0.exe` | 158 244 717 | 0586204a20dc5a4c826f07c60b811dee0057523ba8dedaa37b05ddeb348351db |
-
-Kullanıcı adı taraması: exe'nin ham baytlarında, PyInstaller arşivindeki 2622 girdinin hepsinde (zlib açılmış, PYZ modülleri dahil) ve kurulum dosyasının ham baytlarında bulgu yok. İlk taramada `motor\depsin\onnxruntime_test.exe` (pip başlatıcısı) derleyen bilgisayarın yolunu taşıyordu; PyInstaller bunu "binaries" listesine aldığı için spec'te o listeden de çıkarıldı. Kurulum dosyasının sıkıştırılmış içeriği ayrıca açılıp taranmadı; içinde exe'den başka yalnızca depodaki LICENSE, ATIFLAR.md ve panel-kapat.ps1 var.
-
-Bu bir **önizleme** derlemesidir: sahne ve model içermez; kurulum sihirbazının model sayfası atlanır.
+- Hazır sahne `kurulum/sahne/durus-kamera.augerun`, açık Studio 4.0.0 ile `kurulum/sablon.py` üzerinden üretildi (depoda yok; exe'nin içinde).
+- Korumalı kişi modeli `durus-kisi.onnx.isgm` (37 870 238 bayt, SHA-256 `5ec3cf7b…43b3fe`) kurulumun içinde değil: sihirbaz ya da program ilk açılışta Google Drive'dan indirir ve boyut + SHA-256 ile doğrular. Lisans DLL'i exe'nin içindedir.
+- AugeLab Studio kurucusu 11 Aralık 2026'da yenilendi; sabitlenen özet `1b0d460e…0f3ce3` olarak güncellendi. AugeLab kurucuyu her yenilediğinde bu özet (studio_kurulum.py ve DurusKamera.iss) yeniden yazılmalıdır, yoksa Studio indirmesi reddedilir.
+- Kullanıcı adı taraması: exe'nin ve kurulum dosyasının ham baytlarında, PyInstaller arşivindeki 1680 girdinin hepsinde bulgu yok (cryptography'nin derlenmiş modülünde yalnızca PyPI derleme sunucusunun `runneradmin` yolu var). Lisans DLL'inin derleme yolları yeniden eşlendi.
 
 ## Deneysel
 
@@ -72,19 +53,12 @@ Bu bir **önizleme** derlemesidir: sahne ve model içermez; kurulum sihirbazın�
 
 ## Yapılmayan ya da doğrulanmayan
 
-- **Arayüzsüz Studio çalıştırması (`studio run`) yapılamadı.** `.augerun` şablonunu `kurulum/sablon.py`, Studio'nun MCP sunucusuyla üretiyor. Studio'nun MCP portu 8765; bu bilgisayarda o portu SurvAjan (Kamera Sağlık ajanı, sürekli çalışan bir hizmet) tutuyor. Studio MCP açılamadığı için sahne üretilemedi, `studio run` çalıştırılmadı, Studio'da segmentlerin veritabanına yazılması ve hız ölçülmedi. Açılan Studio penceresi kapatıldı.
-- `kurulum/sahne/durus-kamera.augerun` yok. Bu yüzden derlenen kurulum dosyası **önizleme** kipindedir: içinde ne sahne ne model var; kurulan program açılır, panel çalışır, analiz korumalı model paketi gelene kadar reddedilir.
-- Korumalı (community) model paketi üretilmedi; anahtarlar ve paketleyici başka bir çalışmanın elinde.
-- `MODEL_SHA256` ve `MODEL_DRIVE_KIMLIGI` hâlâ TODO; model Drive'a yüklenmedi.
 - Gerçek bir makinede, gerçek ışık kulesinde, gerçek bir IP kamerayla denenmedi. Modbus, MQTT, OPC UA ve e-posta yalnızca yerel sınama sunucularına karşı denendi.
-- Kurulum dosyası Windows Sandbox'ta ya da temiz bir bilgisayarda kurulup denenmedi.
+- Telegram uyarısı gerçek bir botla denenmedi.
+- Lisanslı uçtan uca deneme yalnızca geliştirici bilgisayarında yapıldı. Studio 4 lisansı Windows Sandbox'ta çalışmaz (makine kimliği disk seri numarasıdır); temiz makinede kurulum yalnızca lisans adımına kadar sınandı (aşağıda).
 
 ## Kalan adımlar
 
-1. Studio'nun MCP portunu boş bir porta alın (Studio Ayarlar → MCP) ya da 8765'i boşaltın. Studio açıkken:
-   `set DURUS_STUDIO_MCP=http://127.0.0.1:<port>/mcp` ve `.venv\Scripts\python kurulum\sablon.py`. Bu `kurulum/sahne/durus-kamera.augerun` dosyasını yazar.
-2. Örnek videoyla bir kez `"%LOCALAPPDATA%\Programs\AugeLab Studio\Python\python.exe" -m studio run kurulum\sahne\durus-kamera.augerun --json` çalıştırın; parçaların veritabanına düştüğünü, pencere açılmadığını ve süreyi kaydedin.
-3. Korumalı model paketini Codex tarafında üretin, `kurulum/community-modeller` altına koyun, `kurulum\derle.cmd community` ile derleyin.
-4. Modeli Drive'a yükleyin; `MODEL_SHA256` ve `MODEL_DRIVE_KIMLIGI` değerlerini yazın.
-5. Kurulum dosyasını Windows Sandbox'ta baştan sona kurun (VC++ → Studio → hesap → lisans → model → bitiş).
-6. Gerçek bir makinede lamba ve hareket kalibrasyonu, gerçek bir Telegram botuyla duruş uyarısı.
+1. Gerçek bir makinede lamba ve hareket kalibrasyonu; ışık kulesi olmayan makinede hareket eşiği (tanıtım klibinde ayna dönüşü varsayılan eşiğin altında kaldı).
+2. Gerçek bir Telegram botuyla duruş uyarısı.
+3. Operatör bölgesinin gerçek kişilerle denenmesi.

@@ -33,7 +33,7 @@ EXE_TARAYICI = "AugeLab AI Studio (Browser).exe"
 # Hangisi varsa o kullanılır (EXE önce). Kapatırken tarayıcı başlatıcısı da kapatılır. DurusKamera.iss ile aynı olmalı.
 EXE_ADLARI = (EXE, EXE_ESKI, EXE_TARAYICI)
 KURULUM_URL = "https://studio-desktop-application.s3.eu-central-1.amazonaws.com/AugeLab%20Ai%20Studio.exe"
-KURULUM_SHA256 = "f48d77d485987ed2fa94c56f2d027ee4d4e3dd1e776a742b034ddd20aa859b48"
+KURULUM_SHA256 = "1b0d460e797956985a4d30098204b88d35b6d3a65c8cf560302eed735b3f0ce3"
 VC_URL = "https://aka.ms/vs/17/release/vc_redist.x64.exe"
 HESAP_URL = "https://account.augelab.com/"  # lisans kodu AugeLab hesabında görünür; panel yalnızca bu sayfayı açar
 _BASLATMA_KILIDI = threading.Lock()
@@ -393,12 +393,10 @@ def _studio_penceresini_kapat() -> None:
 # Korumalı model paketinin büyük dosyası programla gelmez: kurulum dosyası kurulum sırasında Google Drive'dan indirir.
 # İndirme olmadıysa panel ilk açılışta indirir (yollar.MODELLER içine). Drive dosya yerine bir uyarı sayfası
 # verebilir (kota, kaldırılmış dosya): her indirme boyut ve SHA-256 ile doğrulanır. DurusKamera.iss ile aynı olmalı.
-# TODO: paket ayrı hazırlanıp Drive'a yüklenince MODEL_BOYUT, MODEL_SHA256 ve MODEL_DRIVE_KIMLIGI yazılacak (şimdilik yer
-# tutucu: indirme "paket henüz yayımlanmadı" der).
 MODEL_ADI = "durus-kisi.onnx.isgm"
-MODEL_BOYUT = 0                 # TODO
-MODEL_SHA256 = "TODO"           # TODO: 64 haneli SHA-256
-MODEL_DRIVE_KIMLIGI = "TODO"    # TODO: Google Drive dosya kimliği
+MODEL_BOYUT = 37870238
+MODEL_SHA256 = "5ec3cf7be7a2ad81cdda8cf0eaca2a75293d2ad947eb9cc65e51baceed43b3fe"
+MODEL_DRIVE_KIMLIGI = "1kAKj0CC6NOa-3EwN11MQhaime3vicF0L"
 MODEL_URL = f"https://drive.usercontent.google.com/download?id={MODEL_DRIVE_KIMLIGI}&export=download&confirm=t"
 MODEL_ISARETI = "community-paket.json"  # korumalı paketin işareti (durus_motor.community_model.ISARET)
 
