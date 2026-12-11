@@ -37,6 +37,16 @@ Bu dosya neyin yapıldığını, neyin sınandığını, neyin sınanmadığın�
 - AugeLab Studio kurucusu 11 Aralık 2026'da yenilendi; sabitlenen özet `1b0d460e…0f3ce3` olarak güncellendi. AugeLab kurucuyu her yenilediğinde bu özet (studio_kurulum.py ve DurusKamera.iss) yeniden yazılmalıdır, yoksa Studio indirmesi reddedilir.
 - Kullanıcı adı taraması: exe'nin ve kurulum dosyasının ham baytlarında, PyInstaller arşivindeki 1680 girdinin hepsinde bulgu yok (cryptography'nin derlenmiş modülünde yalnızca PyPI derleme sunucusunun `runneradmin` yolu var). Lisans DLL'inin derleme yolları yeniden eşlendi.
 
+## Temiz makinede kurulum (Windows Sandbox)
+
+11 Aralık 2026, Windows 11 Sandbox (Studio ve VC++ yok), sihirbaz bir betikle adım adım yürütüldü, lisans kodu girilmedi.
+
+- Sınanan kurulum dosyası: SHA-256 `6622a6f973305ed170eea5409a1b39f76ec2425367bdbd7b75a31b8bc569d284`. Yayımlanan dosya (`86a387cd8080442fdcef7e5da217fa446fc6318a91707e99061aea6e06aa3d44`) aynı exe'yi taşır; tek fark içindeki ATIFLAR.md'dir.
+- VC++ indirildi, imzası doğrulandı ve kuruldu. AugeLab Studio resmî kurucusu indirildi, özeti doğrulandı ve sessizce kuruldu: Studio 4.1.1.
+- Kişi modeli Drive'dan indi; boyut ve SHA-256 doğru.
+- Kurulum toplam 940 sn sürdü (en çok VC++ ve Studio kurulumu). Panel açıldı, Studio penceresi açılmadı.
+- Lisans girilmediği için lisans denetimi "Studio etkinleştirilmemiş" dedi; beklenen sonuç. Studio 4 lisansı Sandbox'ta çalışmadığından lisanslı analiz Studio 4.1.1 ile denenmedi (geliştirici bilgisayarında Studio 4.0.0 ile denendi).
+
 ## Deneysel
 
 - Çevrim sayacı: hareket atımlarını sayar; sentetik videoda 5/5 doğru, gerçek makinede denenmedi.
